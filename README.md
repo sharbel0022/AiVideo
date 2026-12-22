@@ -10,7 +10,15 @@ Vid vanlig start används den installerade miljön och alla färdiga medier dire
 
 [Demofilm](sample/movie.mp4) · [Före och efter](sample/comparison.mp4) · [Testresultat](STATUS.md)
 
-Första starten behöver internet för att installera verktyg och upp till 41,7 GB modellfiler. Välj en kort skrivbar sökväg. För att lägga modeller och projekt på en annan disk kan du ange FILMSTUDIO_HOME före start.
+Första installationen behöver internet för verktyg och cirka 41,7 GB modellfiler. Nya installationer använder `%LOCALAPPDATA%\Filmverkstan`. Befintlig data i programkatalogen och lokala `home.txt` respekteras. `FILMSTUDIO_HOME` har högst prioritet. Använd en privat mapp utanför Git. Starta en installerad studio med `.\start.cmd --offline` för att spärra externa regijobb.
+
+## Filmverkstan 1.1
+
+1. Importera ett klipp. Studion köar en lokal analys med tidskodade referenser. Öppna **AI-regi** och granska materialet. Välj en ren lokal mall, Codex med ChatGPT eller ett separat, normalt avstängt API. Varje extern överföring behöver godkännas.
+2. Granska skyddsförslagen och korrigera maskerna. Aktivera **IDENTITY LOCK**. Koppla miljö och vid behov flera redigerade plaggbilder med samma utsnitt och pose som respektive originalruta. Förhandsvisa två sekunder.
+3. I **Kvalitet** väljer du original, rätt inpunkt och motsvarande redigerat klipp. Kontrollera markerade rutor och jämförelsefilmen. Exportera efter granskning. Preview, Balanced och Cinema väljer provlängd eller exportstorlek. En större export ger inte fler ursprungliga bilddetaljer.
+
+[Regi och kostnader](docs/ASTRA_INTEGRATION.md) · [Bildkedja](docs/VIDEO_PIPELINE.md) · [Kvalitet](docs/QUALITY_CONTROL.md) · [Integritet](docs/PRIVACY.md) · [Metodval](docs/RESEARCH.md) · [Felsökning](docs/TROUBLESHOOTING.md)
 
 ![Nyckeln till slottet](sample/contact.jpg)
 

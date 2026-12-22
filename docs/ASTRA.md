@@ -1,6 +1,6 @@
 # Från en berättelse till ett redigerbart projekt
 
-Du kan klistra in berättelsen som fritext i manusläget eller importera ett färdigt projekt i JSON-format. Studioappen använder ingen fjärrtjänst. Om du redan skriver i Astra kan du själv använda följande prompt där. Utelämna privata namn, filmfiler och sökvägar.
+Du kan klistra in berättelsen som fritext i manusläget eller importera ett färdigt projekt i JSON-format. I [AI-regi](ASTRA_INTEGRATION.md) finns också valfri överföring till Codex eller ett separat API. Om du redan skriver i Astra kan du själv använda följande prompt där. Utelämna privata namn, filmfiler och sökvägar.
 
 ## Prompt på svenska
 

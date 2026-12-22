@@ -1,6 +1,6 @@
 # Inryckning · Dag ett
 
-Fristående kommandon för Filmverkstan. Verktyget förbereder en privat tagning, låter Astra göra en klippplan och kan slutmontera redan framtagna videolager. Automatisk rotoskopering och generering av en rörlig uniform ingår inte i det här tillägget. En enda konceptbild är inte en videorendering.
+För **AI-regi** i webbappen, se [Astra-integrationen](../docs/ASTRA_INTEGRATION.md) och [integritetsguiden](../docs/PRIVACY.md). Här beskrivs de fristående kommandona för Filmverkstan. Verktyget förbereder en privat tagning, låter Astra göra en klippplan och kan slutmontera redan framtagna videolager. Automatisk rotoskopering och generering av en rörlig uniform ingår inte i det här tillägget. En enda konceptbild är inte en videorendering.
 
 För Windows används Filmverkstans befintliga Python och FFmpeg om de är installerade. Annars behövs Python 3.11 eller senare och FFmpeg med ffprobe och libx264 på PATH. Kör från projektroten. Använd en privat arbetsmapp utanför Git. Exemplet nedan förutsätter en egen film med konstant bildfrekvens, upp till 60 sekunder, helst med fast kamera och jämn belysning.
 
@@ -31,6 +31,8 @@ Hoppa över detta för noll extra API-kostnad. Du kan i stället välja en befin
 ```powershell
 .\astra_intro\start.cmd concept "$job" --paid-api
 ```
+
+Standardvalet för bildredigering är Sunburst. Lägg till `--fast` för Flare. Detta fristående kommando ligger utanför webbappens budget och kräver en egen bedömning av kostnaden.
 
 Jämför concept.png med shotN.jpg och förkasta ändrade ansiktsdrag, felaktiga händer eller förskjutna axlar. Bilden kan ge stilvägledning även om geometrin inte är tillräckligt exakt för spårning.
 

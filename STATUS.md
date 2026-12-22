@@ -1,4 +1,16 @@
-# Filmverkstan 1.0.0 · 22 december 2026
+# Filmverkstan 1.1.0 · 22 december 2026
+
+**Delvis godkänd.** [AI-regi](docs/ASTRA_INTEGRATION.md), [bildkedja](docs/VIDEO_PIPELINE.md), [kvalitetskontroll](docs/QUALITY_CONTROL.md), [integritet](docs/PRIVACY.md), [metodval](docs/RESEARCH.md) och [felsökning](docs/TROUBLESHOOTING.md).
+
+| Prov | Resultat |
+| --- | --- |
+| Python på Windows | 85 godkända i den lokala miljön med extra posemodeller och syntetisk VACE-fixtur. Första körningen visade två fel vid långa cachefilnamn. De tillfälliga namnen kortades. |
+| React | 8 godkända Node-prov, typkontroll och Vite-bygge. 14 befintliga och 7 nya Playwright-kontroller. De externa valdialogerna använder simulerad tillgång i webbläsarproven. |
+| Regi | Verkligt CLI-prov med syntetisk bild, strukturerat svar och bildgenerering. Inga betalda API-anrop provade. |
+| Masker och renderingskö | Syntetiska prov för bland annat slutlig pixelåterställning, lager, kamerarörelse, avbrott, återstart och simulerad minnesbrist. Maskernas täckning behöver fortfarande granskas manuellt. |
+| Begränsningar | Fullständig nyinstallation på ren dator, fysisk 3D-rekonstruktion, automatisk granskning av fingeranatomi och jämförelse med extern filmstudio är ej verifierade. Privata filmer och analyser distribueras inte. |
+
+## Tidigare version 1.0.0 · 22 december 2026
 
 Tester från en lokal installation. [Demofilm](sample/movie.mp4) · [Resultat](sample/results.json) · [Funktionsmatris](docs/FEATURES.md)
 
