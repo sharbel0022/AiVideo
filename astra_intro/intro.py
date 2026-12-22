@@ -205,6 +205,64 @@ def compose(source, job, layers, output):
     print(output)
 
 
+def reel(source, edited, output, title="INRYCKNING · DAG ETT"):
+    """Match the two takes by timestamp. Keep only the original sound."""
+    source, edited, output = (p.resolve() for p in (source, edited, output))
+    if output.exists() or output.suffix.lower() != ".mp4":
+        raise ValueError("Ange en ny MP4-fil.")
+    if not title.strip() or len(title) > 24 or not title.isprintable():
+        raise ValueError("Välj en rubrik på en rad med högst 24 tecken.")
+    p, e = probe(source), probe(edited)
+    fps = p["fps"]
+    if abs(p["seconds"] - e["seconds"]) > 1.01 / float(Fraction(fps)):
+        raise ValueError("Använd två lika långa tagningar utan extra för- eller eftertext.")
+    if abs((p["width"] * e["height"]) / (p["height"] * e["width"]) - 1) > 0.01:
+        raise ValueError("Använd samma bildformat för båda tagningarna.")
+    fonts = [Path(os.getenv("WINDIR", "C:/Windows")) / "Fonts/arialbd.ttf",
+             Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+             Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf")]
+    font = next((f for f in fonts if f.is_file()), None)
+    if not font:
+        raise ValueError("Installera Arial Bold eller DejaVu Sans Bold.")
+    output.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as td:
+        tmp = Path(td)
+        shutil.copyfile(font, tmp / "bold.ttf")
+        (tmp / "title.txt").write_text(title.strip(), encoding="utf-8")
+        graph = []
+        for i in (0, 1):
+            # Preserve the full frame. Fill unused width with a defocused copy.
+            graph.append(f"[{i}:v:0]setpts=PTS-STARTPTS,fps={fps},setsar=1,"
+                         f"split=2[sharp{i}][blur{i}]")
+            graph.append(f"[blur{i}]scale=1080:608:force_original_aspect_ratio=increase,"
+                         f"crop=1080:608,boxblur=24:2,eq=brightness=-0.20[b{i}]")
+            graph.append(f"[sharp{i}]scale=1080:608:force_original_aspect_ratio=decrease:"
+                         f"force_divisible_by=2[s{i}]")
+            graph.append(f"[b{i}][s{i}]overlay=(W-w)/2:(H-h)/2,setsar=1[panel{i}]")
+        graph.append("[panel1]pad=1080:1920:0:378:color=0x070809[canvas]")
+        center = "drawtext=fontfile=bold.ttf:expansion=none:x=(w-text_w)/2:"
+        label = "drawtext=fontfile=bold.ttf:x=58:fontsize=42:fontcolor=white:box=1:boxborderw=12:boxcolor=black@0.60:"
+        size = min(74, 1450 // max(len(title), 1))
+        graph.append("[canvas][panel0]overlay=0:1072:shortest=1,"
+                     + center + "text=FILMVERKSTAN:fontsize=38:y=170:fontcolor=0xd5ed86,"
+                     + center + f"textfile=title.txt:fontsize={size}:y=255:fontcolor=white,"
+                     + label + "text=AI:y=884,"
+                     + label + "text=Original:y=1578,format=yuv420p[out]")
+        run(["ffmpeg", "-v", "error", "-nostdin", "-n", "-i", source, "-i", edited,
+             "-filter_complex", ";".join(graph), "-map", "[out]", "-map", "0:a:0?",
+             "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "libx264",
+             "-preset", "veryfast", "-crf", 17, "-c:a", "aac", "-b:a", "192k",
+             "-movflags", "+faststart", "reel.mp4"], cwd=tmp)
+        result = tmp / "reel.mp4"
+        m = probe(result)
+        if ((m["width"], m["height"]) != (1080, 1920) or m["audio"] != p["audio"]
+                or abs(m["seconds"] - p["seconds"]) > 1.1 / float(Fraction(fps))):
+            raise ValueError("Kontrollera källornas längd, format och ljud.")
+        ff("-xerror", "-i", result, "-f", "null", "-")
+        result.rename(output)
+    print(output)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="step", required=True)
@@ -220,8 +278,15 @@ def main():
         if name == "compose":
             cmd.add_argument("layers", type=Path)
             cmd.add_argument("output", type=Path)
+    cmd = sub.add_parser("reel", help="AI ovanför originalet i stående format")
+    cmd.add_argument("source", type=Path)
+    cmd.add_argument("edited", type=Path)
+    cmd.add_argument("output", type=Path)
+    cmd.add_argument("--title", default="INRYCKNING · DAG ETT")
     a = parser.parse_args()
-    if a.step == "prepare":
+    if a.step == "reel":
+        reel(a.source, a.edited, a.output, a.title)
+    elif a.step == "prepare":
         prepare(a.source, a.job)
     elif a.step == "plan":
         plan(a.job)

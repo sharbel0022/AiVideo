@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-from intro import ff, prepare, compose, concept, probe, run, plan
+from intro import reel, ff, prepare, compose, concept, probe, run, plan
 
 
 class TestIntro(unittest.TestCase):
@@ -40,6 +40,28 @@ class TestIntro(unittest.TestCase):
             self.assertLess(sum(rgb) - rgb[channel], 45)
         with self.assertRaises(ValueError):
             compose(out, self.job, self.root, self.root / "wrong.mp4")
+
+    def test_reel_layout_audio_and_duration(self):
+        top = self.root / "top.mkv"
+        out = self.root / "jämförelse.mp4"
+        ff("-f", "lavfi", "-i", "color=blue:s=160x96:r=24:d=1",
+           "-c:v", "ffv1", top)
+        reel(self.src, top, out)
+        m = probe(out)
+        self.assertEqual((m["width"], m["height"], m["fps"]), (1080, 1920, "24"))
+        self.assertTrue(m["audio"])
+        frame = run(["ffmpeg", "-v", "error", "-i", out, "-frames:v", "1",
+                     "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], capture_output=True).stdout
+        for y, channel in [(682, 2), (1376, 0)]:
+            idx = (y * 1080 + 540) * 3
+            self.assertGreater(frame[idx + channel], 220)
+        with self.assertRaises(ValueError):
+            reel(self.src, top, out)
+        short = self.root / "short.mkv"
+        ff("-f", "lavfi", "-i", "color=blue:s=160x96:r=24:d=0.5",
+           "-c:v", "ffv1", short)
+        with self.assertRaises(ValueError):
+            reel(self.src, short, self.root / "bad.mp4")
 
     def test_mock_services(self):
         def fake_codex(args, cwd, input):

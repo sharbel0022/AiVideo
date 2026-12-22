@@ -55,3 +55,17 @@ Ingen uppladdning. Programmet bevarar första ljudspåret med AAC-omkodning, kon
 ## Tester
 
 Kör `python -m unittest discover -s astra_intro -v` med jsonschema, ffmpeg och ffprobe tillgängliga. Testerna använder syntetiska färgfält och ljud, kontrollerar skyddslagrets prioritet samt validerar projektets JSON mot Filmverkstans schema. Codex och API använder simulerade svar i testet.
+
+## Exportera en synkroniserad Reel
+
+Använd originaltagningen och den färdiga redigerade tagningen med samma utsnitt, starttid och längd. Kör från projektroten i PowerShell med variablerna från förberedelsen.
+
+```powershell
+.\astra_intro\start.cmd reel "$src" "$job\intro.mp4" "$job\reel.mp4" --title "INRYCKNING · DAG ETT"
+```
+
+Exporten är en privat stående MP4 på 1080 × 1920. Överst visas den redigerade tagningen, underst originalet. Endast ljudet från originalet följer med. Rubriken får ha högst 24 tecken. Använd helst liggande 16:9 för båda tagningarna. Vid andra format behålls hela bilden och kanterna fylls med en oskarp kopia. Kontrollera själv att tagningarna börjar på samma rörelse, eftersom lika lång speltid inte garanterar det. Kräver FFmpeg med drawtext och Arial Bold i Windows eller DejaVu Sans Bold på Linux. Inga nätverksanrop görs i detta steg.
+
+### Regi för en sittande tagning
+
+Låt en enda obruten tagning bära introt. Använd den första skarpa rutan med fri sikt till axlar, händer och sittyta som referens. Håll samma bildvinkel, blickriktning, ljud och rörelser. Byt bara kläder, sittmöbel och miljö. Placera bänken i samma höjd som originalstolen och förankra väskan i samma kontaktpunkter som originalföremålet. Vid en hand framför bröstet ska originalhanden alltid ligga framför jackan. Gör först ett kort prov kring den snabbaste rörelsen. Spara gärna både en ren film och jämförelsen. Ingen automatisk publicering.
