@@ -1,0 +1,6 @@
+*
+!.gitignore
+!README.md
+!intro.py
+!test_intro.py
+!start.cmd
