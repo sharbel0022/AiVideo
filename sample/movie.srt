@@ -1,0 +1,7 @@
+1
+00:00:00,880 --> 00:00:03,630
+Jag trodde att nyckeln gick till vinden.
+
+2
+00:00:07,060 --> 00:00:09,910
+Den gick till en annan vinter.

@@ -1,0 +1,5 @@
+*.cmd text eol=crlf
+*.mp4 binary
+*.wav binary
+*.png binary
+*.jpg binary

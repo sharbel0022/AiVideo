@@ -1,0 +1,384 @@
+{
+  "model": "Wan2.1 VACE 1.3B",
+  "source": "original.mp4",
+  "input": "vace-raw.mp4",
+  "generated": [
+    448,
+    256
+  ],
+  "export": [
+    1280,
+    720
+  ],
+  "frames": 17,
+  "startFrame": 108,
+  "fps": 24,
+  "duration": 0.708333,
+  "reference": true,
+  "seconds": 83.406,
+  "outsideMax": 0,
+  "protectedMax": 0,
+  "garmentMeanAbsError": 78.8974,
+  "consecutiveGarmentMae": [
+    2.9421,
+    1.5416,
+    1.4295,
+    1.5602,
+    1.5636,
+    1.0973,
+    0.999,
+    1.1748,
+    1.1838,
+    0.7863,
+    0.7239,
+    0.7694,
+    1.1651,
+    0.5394,
+    0.475,
+    0.6273
+  ],
+  "motionCompensated": false,
+  "checks": [
+    {
+      "frame": 0,
+      "sourceFrame": 108,
+      "garment": {
+        "max": 249,
+        "mae": 79.49,
+        "pixels": 156304
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 147250
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 759540
+      },
+      "blueOverRed": 0.9981
+    },
+    {
+      "frame": 1,
+      "sourceFrame": 109,
+      "garment": {
+        "max": 249,
+        "mae": 79.3448,
+        "pixels": 157710
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 148324
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 758109
+      },
+      "blueOverRed": 0.9967
+    },
+    {
+      "frame": 2,
+      "sourceFrame": 110,
+      "garment": {
+        "max": 249,
+        "mae": 79.4643,
+        "pixels": 158729
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 149459
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 757046
+      },
+      "blueOverRed": 0.9968
+    },
+    {
+      "frame": 3,
+      "sourceFrame": 111,
+      "garment": {
+        "max": 249,
+        "mae": 79.2917,
+        "pixels": 159618
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 150655
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 756097
+      },
+      "blueOverRed": 0.9967
+    },
+    {
+      "frame": 4,
+      "sourceFrame": 112,
+      "garment": {
+        "max": 249,
+        "mae": 79.1601,
+        "pixels": 160348
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 151452
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 755318
+      },
+      "blueOverRed": 0.9972
+    },
+    {
+      "frame": 5,
+      "sourceFrame": 113,
+      "garment": {
+        "max": 249,
+        "mae": 79.0741,
+        "pixels": 161058
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 152424
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 754582
+      },
+      "blueOverRed": 0.9967
+    },
+    {
+      "frame": 6,
+      "sourceFrame": 114,
+      "garment": {
+        "max": 249,
+        "mae": 78.9576,
+        "pixels": 161659
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 153145
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 753977
+      },
+      "blueOverRed": 0.9968
+    },
+    {
+      "frame": 7,
+      "sourceFrame": 115,
+      "garment": {
+        "max": 249,
+        "mae": 78.8213,
+        "pixels": 162273
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 154040
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 753333
+      },
+      "blueOverRed": 0.9976
+    },
+    {
+      "frame": 8,
+      "sourceFrame": 116,
+      "garment": {
+        "max": 249,
+        "mae": 78.73,
+        "pixels": 162674
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 154904
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 752944
+      },
+      "blueOverRed": 0.998
+    },
+    {
+      "frame": 9,
+      "sourceFrame": 117,
+      "garment": {
+        "max": 249,
+        "mae": 78.6502,
+        "pixels": 163189
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 155475
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 752399
+      },
+      "blueOverRed": 0.9982
+    },
+    {
+      "frame": 10,
+      "sourceFrame": 118,
+      "garment": {
+        "max": 249,
+        "mae": 78.6523,
+        "pixels": 163402
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 156229
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 752216
+      },
+      "blueOverRed": 0.9981
+    },
+    {
+      "frame": 11,
+      "sourceFrame": 119,
+      "garment": {
+        "max": 249,
+        "mae": 78.5898,
+        "pixels": 163722
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 156638
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 751906
+      },
+      "blueOverRed": 0.9983
+    },
+    {
+      "frame": 12,
+      "sourceFrame": 120,
+      "garment": {
+        "max": 249,
+        "mae": 78.4672,
+        "pixels": 163984
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 157071
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 751646
+      },
+      "blueOverRed": 0.9981
+    },
+    {
+      "frame": 13,
+      "sourceFrame": 121,
+      "garment": {
+        "max": 249,
+        "mae": 78.6467,
+        "pixels": 163996
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 157461
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 751647
+      },
+      "blueOverRed": 0.9979
+    },
+    {
+      "frame": 14,
+      "sourceFrame": 122,
+      "garment": {
+        "max": 249,
+        "mae": 78.6178,
+        "pixels": 164276
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 157637
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 751362
+      },
+      "blueOverRed": 0.9967
+    },
+    {
+      "frame": 15,
+      "sourceFrame": 123,
+      "garment": {
+        "max": 249,
+        "mae": 78.6612,
+        "pixels": 164170
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 157819
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 751455
+      },
+      "blueOverRed": 0.9966
+    },
+    {
+      "frame": 16,
+      "sourceFrame": 124,
+      "garment": {
+        "max": 249,
+        "mae": 78.6374,
+        "pixels": 163980
+      },
+      "protect": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 158027
+      },
+      "outside": {
+        "max": 0,
+        "mae": 0.0,
+        "pixels": 751658
+      },
+      "blueOverRed": 0.9965
+    }
+  ],
+  "rawSha256": "00be637b43f4f8176242573ea8e1b52b7eb5f3e6baaccbe7fa5218a0b6ded753"
+}
