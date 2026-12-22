@@ -1,0 +1,104 @@
+/* Production workspaces share Filmverkstan's native colors and type scale. */
+.workspace nav{position:static;transform:none;margin-left:auto}
+.workspace .grow{flex:0 1 4vw}
+.workspace .projectTitle{flex:1;justify-content:flex-start;max-width:23vw;min-width:5rem}
+.workspace button:not(.icon){padding-inline:.56rem}
+.workspace .brand,.workspace .saveInfo{padding-inline:0!important}
+.workspace .modelLink,.workspace .queueLink{flex-shrink:0}
+.workspace .modelLink,.workspace nav button{gap:.32rem}
+.workspace button{flex-shrink:0}
+.workspace nav button{padding-inline:.75rem}
+.choices{grid-template-columns:repeat(4,minmax(0,1fr))}
+.choices button{gap:.8rem;padding:1.04rem .9rem}
+.choices button:first-child>span{background:#393024;color:var(--accent)}
+.choices button:nth-child(3)>span{background:#213b35;color:var(--good)}
+.choices button:nth-child(4)>span{background:#362d44;color:#d4beff}
+.library>.tabs{gap:.1rem;padding-inline:.35rem}
+.library>.tabs button{padding-inline:.16rem}
+.inspector .tabs{gap:2px;padding:.37rem}
+.inspector .tabs button{min-height:1.95rem;font-size:.89rem}
+.maskLayers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.maskLayers button{min-width:0;font-size:.89rem}
+.maskLayers button[aria-pressed=true]:enabled{border-color:currentColor}
+.reference,.library .version{overflow-wrap:anywhere;white-space:normal}
+.reference span{min-width:0}
+.lockGroup{background:#142522;border:1px solid #30554c;border-radius:7px;padding:.5rem .76rem}
+.lockGroup .checkbox{color:#a7f1d7;font-weight:600;letter-spacing:.025em}
+.lockGroup small{display:block;margin:.3rem 0}
+.layerView{overflow:hidden;position:absolute;pointer-events:none}
+.layerView img,.layerView video{width:100%;height:100%;display:block;object-fit:cover}
+.bars .overlayTrack button{background:#252f49;border-color:#48577b;color:#d9e3ff}
+.meter{padding:.86rem 1rem;border-radius:7px;background:#121316}
+.meter progress{accent-color:var(--good)}
+.director{display:grid;grid-template-columns:clamp(236px,20vw,375px) minmax(0,1fr) clamp(294px,25vw,478px);min-height:0;gap:1px;background:var(--edge)}
+.director .scriptPanel{padding:1.2rem}
+.director .eyebrow{margin-bottom:.4rem}
+.director .take{padding:.44rem;text-align:left;overflow-wrap:anywhere;gap:.6rem;justify-content:flex-start}
+.take .thumb{width:27%;aspect-ratio:1.3}
+.take small,.take strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.screening{padding:1.25rem 1.6rem;min-height:0;min-width:0;background:#111216}
+.screening .sheet,.screening video{width:100%;height:clamp(220px,41vh,900px);max-height:60vh;object-fit:contain;background:#07080a;border-radius:6px}
+.screening.empty{gap:1.24rem}
+.screening.empty p{max-width:32rem}
+.screening.empty .task{width:min(28rem,95%);text-align:left}
+.measurements{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--edge);border-radius:8px;overflow:hidden}
+.measurements div,.task{background:#1b1d22;padding:.76rem}
+.measurements strong{display:block;margin-top:.32rem;font-size:1.03rem;font-weight:500;line-height:1.35;font-variant-numeric:tabular-nums}
+.screening table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;text-align:left}
+.screening td,.screening th{padding:.47rem;border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
+.screening th{color:#d7dbe4;font-weight:600}
+.screening td{background:#15171a;color:var(--muted)}
+.task{background:#101216;border-radius:8px;text-align:left}
+.task small,.plan{overflow-wrap:anywhere}
+.task progress{margin-top:.64rem}
+.plan{font-size:.92rem;padding-left:.8rem;border-left:2px solid #83684d}
+.downloads{gap:.34rem}
+.downloads a{border:1px solid var(--edge);font-size:.88rem;color:#c3d6e8;padding-inline:.6rem;min-height:2rem}
+.transferSheet{width:100%;object-fit:contain;max-height:58vh;background:#0b0c0d}
+@media(max-width:1380px){
+  .choices button>svg,.workspace button.saveInfo.muted{display:none}
+  .workspace .grow{flex:0 1 1vw}
+  .choices>button{justify-content:flex-start}
+  .workspace .projectTitle{max-width:21vw}
+}
+@media(max-width:1230px){
+  .workspace nav button svg,.workspace .modelLink span,.workspace .separator{display:none}
+  .workspace .grow{flex:0}
+  .workspace nav button{padding-inline:.57rem}
+  .workspace .projectTitle{max-width:17vw}
+  .workspace .brand{margin:0}
+  .choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .screening{padding-inline:1rem}
+  .measurements strong{font-size:.94rem}
+}
+@media(max-width:1049px){
+  .shell:has(.director),.shell:has(.home){min-width:0}
+  .shell:has(.director) .workspace,.shell:has(.home) header{flex-wrap:wrap;height:auto;gap:.4rem;padding:.64rem}
+  .shell:has(.director) .workspace nav{order:10;flex-basis:100%}
+  .shell:has(.director) .workspace nav button{flex:1}
+  .director{grid-template-columns:minmax(0,1fr) minmax(0,1fr);overflow:auto;align-content:start}
+  .director>*{overflow:visible}
+  .director .screening{grid-column:span 2;grid-row:2}
+  .home .projects{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .heroActions{flex-wrap:wrap}
+}
+@media(max-width:650px){
+  .director,.home .projects,.choices{display:flex;flex-direction:column}
+  .director>*{flex:none}
+  .shell:has(.director) .workspace .projectTitle{max-width:none;flex-basis:40%}
+  .shell:has(.director) .workspace .grow{display:none}
+  .director .take .thumb{width:4rem}
+  .measurements{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hero:after{background:#121826bc}
+  .hero>img{width:100%}
+  .home .homeTitle{flex-wrap:wrap}
+  .home .homeTitle input{max-width:none}
+  .home .hero h1{font-size:2.4rem}
+  .shell:has(.home) .brand span{max-width:44vw}
+}
+.stack>.field{flex:0 0 auto}
+.director .lockGroup .stack{gap:.65rem}
+.director .scriptPanel .field>textarea{min-height:8rem}
+.director .scriptPanel>.eyebrow{margin:.35rem 0 .76rem}
+.director .scriptPanel>.task{padding:.86rem}
+.director .scriptPanel>.task+.plan{margin-top:.55rem}

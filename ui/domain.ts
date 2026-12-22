@@ -1,22 +1,66 @@
 export type XY=[number,number]
-export type Mask={frame:number,layer:'person'|'garment'|'protect',type:'box'|'brush'|'positive'|'negative'|'erase'|'polygon',points:XY[],radius:number}
-export type Edit={backgroundId?:string,garmentId?:string,color?:string,margin?:number,feather?:number,blur?:number,shadow?:boolean,match?:boolean,spill?:number,loop?:'loop'|'freeze'|'reverse',effect?:''|'rain'|'mist'|'grain'|'vignette',strength?:number,brightness?:number,contrast?:number,saturation?:number,volume?:number,mute?:boolean,fade?:number,transition?:number,speed?:number,endSpeed?:number,keyframes?:{time:number,x:number,y:number,zoom:number}[]}
+export type Overlay={assetId:string,x:number,y:number,width:number,height:number,opacity:number}
+export type Guide={assetId:string,frame:number}
+export type Mask={frame:number,layer:keyof typeof layers,type:'box'|'brush'|'positive'|'negative'|'erase'|'polygon',points:XY[],radius:number}
+export type Edit={followCamera?:boolean,identityLock?:boolean,overlays?:Overlay[],garmentGuides?:Guide[],backgroundId?:string,garmentId?:string,color?:string,margin?:number,feather?:number,blur?:number,shadow?:boolean,match?:boolean,spill?:number,loop?:'loop'|'freeze'|'reverse',effect?:''|'rain'|'mist'|'grain'|'vignette',strength?:number,brightness?:number,contrast?:number,saturation?:number,volume?:number,mute?:boolean,fade?:number,transition?:number,speed?:number,endSpeed?:number,keyframes?:{time:number,x:number,y:number,zoom:number}[]}
 export type Shot={id:string,duration:number,sourceType:'text'|'video'|'image'|'masked'|'i2v',sourceAssetId:string|null,sourceIn:number,action:string,dialogue:string,narration:string,wardrobe:string,background:string,camera:string,lighting:string,prompt:string,referenceIds:string[],seed:number,locked?:boolean,masks?:Mask[],edit?:Edit}
 export type Sound={assetId:string,track:'music'|'voice',start:number,sourceIn:number,duration:number,volume:number,mute?:boolean,fade?:number,duck?:boolean}
 export type Caption={start:number,end:number,text:string}
 export type Project={version:1,projectId:string,title:string,language:'sv'|'ar'|'en',aspectRatio:'16:9'|'9:16'|'1:1',fps:24|25|30,characters:string[],locations:string[],style:string,missingAssets?:string[],summary?:string,shots:Shot[],audio?:Sound[],captions?:Caption[]}
 export type Asset={id:string,name:string,kind:'video'|'audio'|'image',url:string,thumb:string,duration:number,width:number,height:number,fps:number,hasAudio:boolean,warnings?:string[],size?:number}
 export type Model={id:string,name:string,installed:boolean,ready:boolean,size:number,license:string,message:string}
-export type Job={id:string,kind:string,progress:number,status:'queued'|'running'|'done'|'failed'|'cancelled',message:string,params:Record<string,any>,result?:{assetId?:string,project?:Project,text?:string,segments?:Caption[],masks?:Mask[],riskFrames?:number[],metrics?:Record<string,unknown>},created:number}
-export type State={token:string,demoError?:string,projects:Project[],assets:Asset[],jobs:Job[],models:Model[],cacheBytes:number,settings:{name?:string}}
-export type Mode='edit'|'story'
-export type Tab='Klipp'|'Masker'|'Skapa'|'Effekter'|'Ljud'|'Text'
+export type MaskHint=Omit<Mask,'frame'|'layer'|'type'>&{time:number,layer:'face'|'hands',type:'box'}
+export type Analysis={
+  maskHints?:MaskHint[],
+  width:number,height:number,fps:number,duration:number,rotation:number,hdr:boolean,vfr:boolean,
+  audio:boolean,sourceIn:number,seconds:number,sampleFps:number,frames:number,times:number[],
+  cuts:number[],motionPx:number,faceSamples:number,poseSamples?:number,cutCount?:number,findings:number,
+  issues:{code:string,frame:number,time:number,value:number}[],audioOffsetMs:number|null,
+  meanResidual:number|null,warnings:string[]
+}
+export type Plan={
+  title:string,synopsis:string,continuity:string,risks:string,edit_notes:string,quality:string,
+  scenes:{source:'original'|'insert',action:string,duration:number,sound:string,transition:string}[]
+}
+export type Hardware={ramUsed:number,ramTotal:number,vramUsed:number,vramTotal:number}
+export type Job={id:string,kind:string,progress:number,status:'queued'|'running'|'done'|'failed'|'cancelled',message:string,params:Record<string,any>,result?:{analysis?:Analysis,plan?:Plan,cached?:boolean,reservedUsd?:number,provider?:string,assetId?:string,project?:Project,text?:string,segments?:Caption[],masks?:Mask[],riskFrames?:number[],metrics?:Record<string,unknown>},created:number}
+export type State={hardware?:Hardware,token:string,demoError?:string,projects:Project[],assets:Asset[],jobs:Job[],models:Model[],cacheBytes:number,settings:{name?:string}}
+export type Mode='edit'|'story'|'director'|'quality'
+export type Tab='Lager'|'Garderob'|'Miljö'|'Klipp'|'Masker'|'Skapa'|'Effekter'|'Ljud'|'Text'
 export type Dialog='models'|'jobs'|'export'|'settings'|'new'|'save'|'media'|'help'
 export type Tool={layer:Mask['layer'],type:Mask['type'],size:number,show:boolean}
-export const jobName:Record<string,string>={export:'Export',preview:'Förhandsvisning',track:'Följ rörelse',sam:'AI-mask',image:'Referensbild',t2v:'Text till video',i2v:'Bild till video',vace:'Plaggbyte',story:'Manus',tts:'Berättarröst',asr:'Transkribering',repair:'Reparation'}
+export const jobName:Record<string,string>={direct:'Regiplan',codex_image:'Codex-bild',analyze:'Videoanalys',inspect:'Kvalitetskontroll',export:'Export',preview:'Förhandsvisning',track:'Följ rörelse',sam:'AI-mask',image:'Referensbild',t2v:'Text till video',i2v:'Bild till video',vace:'Plaggbyte',story:'Manus',tts:'Berättarröst',asr:'Transkribering',repair:'Reparation'}
 export const modelId:Record<string,string>={story:'D',vace:'B',image:'C',sam:'A',i2v:'F',t2v:'F',tts:'E2',asr:'E1'}
-export const layers={person:'Person',garment:'Plagg',protect:'Skydda'}
-export const colors={person:'#4de3d5',garment:'#f7af48',protect:'#ee89c9'}
+export const layers={person:'Person',garment:'Plagg',protect:'Skydda',face:'Ansikte',hair:'Hår',hands:'Händer',skin:'Hud',foreground_objects:'Förgrund',background:'Bakgrund'}
+export const colors:Record<Mask['layer'],string>={person:'#4de3d5',garment:'#f7af48',protect:'#ee89c9',face:'#f9a2a3',hair:'#85c9ff',hands:'#c7a6ff',skin:'#ffd287',foreground_objects:'#9be896',background:'#a5b0ff'}
+export function suggestions(shot:Shot|undefined,assetId:string,fps:number,hints:MaskHint[]):Mask[]{
+  if(!shot||shot.locked||!assetId||shot.sourceAssetId!==assetId||
+    (shot.edit?.speed??1)!==1||(shot.edit?.endSpeed??1)!==1)return []
+  const occupied=new Set(shot.masks?.map(m=>m.layer+'-'+m.frame))
+  const limit=Math.round(shot.duration*fps)
+  const result:Mask[]=[]
+  for(const {time,...stroke} of hints){
+    if(time<shot.sourceIn||time>=shot.sourceIn+shot.duration)continue
+    const frame=Math.round((time-shot.sourceIn)*fps)
+    if(frame>=limit||occupied.has(stroke.layer+'-'+frame))continue
+    result.push({...stroke,frame})
+  }
+  return result
+}
+export function protectedMask(m:Mask){
+  return !['erase','negative'].includes(m.type)&&!['garment','background','person'].includes(m.layer)
+}
+export function lockMissing(s:Shot){
+  return !!s.edit?.identityLock&&!s.masks?.some(protectedMask)
+}
+export function referencesInEdit(e?:Edit){
+  return [...(e?.overlays||[]),...(e?.garmentGuides||[])].map(item=>item.assetId)
+}
+export function shotEdit(s:Shot,patch:Partial<Edit>){
+  const edit={...s.edit,...patch}
+  const referenceIds=[...new Set([...s.referenceIds,...referencesInEdit(edit)])]
+  return {edit,referenceIds}
+}
 export const recipes:Record<string,string>={
   'Filmisk realism':'cinematic realism, natural texture, soft directional light, delicate film grain, realistic motion, 35mm film',
   'Historiskt drama':'historical drama, period detail, candlelight and cool window light, rich fabric textures, subtle haze',
@@ -88,6 +132,7 @@ export function cut(shot:Shot,from:number,to:number,fps:number):Shot{
     edit.speed=a+(b-a)*from/shot.duration
     edit.endSpeed=a+(b-a)*to/shot.duration
   }
+  if(edit.garmentGuides)edit.garmentGuides=edit.garmentGuides.filter(g=>g.frame>=start&&g.frame<end).map(g=>({...g,frame:g.frame-start}))
   if(edit.keyframes)edit.keyframes=edit.keyframes.filter(k=>k.time>=from&&k.time<to).map(k=>({...k,time:round(k.time-from)}))
   return {...shot,sourceIn:round(sourceTime(shot,from)),duration:round(to-from),edit,masks:[...frameMasks(masks,start),...active,...(end-start>1?frameMasks(masks,end-1):[])].map(m=>({...m,frame:m.frame-start}))}
 }
@@ -119,7 +164,9 @@ export function missingRefs(p:Project,assets:Asset[]){
     check(s.sourceAssetId,'visual')
     check(s.edit?.backgroundId,'visual')
     check(s.edit?.garmentId,'visual')
-    s.referenceIds.forEach(id=>check(id,'image'))
+    const layered=referencesInEdit(s.edit)
+    s.referenceIds.forEach(id=>check(id,layered.includes(id)?'visual':'image'))
+    s.edit?.garmentGuides?.forEach(g=>check(g.assetId,'image'))
   }
   for(const a of p.audio||[])check(a.assetId,'audio')
   return Array.from(ids.entries())
@@ -130,7 +177,9 @@ export function attach(p:Project,from:string,a:Asset){
     shots:p.shots.map(s=>({...s,sourceAssetId:key(s.sourceAssetId)??null,
       sourceType:s.sourceAssetId!==from?s.sourceType:a.kind==='image'?'image' as const:'video' as const,
       referenceIds:[...new Set(s.referenceIds.map(v=>key(v)!))],
-      edit:s.edit?{...s.edit,backgroundId:key(s.edit.backgroundId)??undefined,garmentId:key(s.edit.garmentId)??undefined}:undefined}))}
+      edit:s.edit?{...s.edit,
+        overlays:s.edit.overlays?.map(layer=>({...layer,assetId:key(layer.assetId)!})),
+        garmentGuides:s.edit.garmentGuides?.map(g=>({...g,assetId:key(g.assetId)!})),backgroundId:key(s.edit.backgroundId)??undefined,garmentId:key(s.edit.garmentId)??undefined}:undefined}))}
 }
 export function active(job:Job){return job.status==='running'||job.status==='queued'}
 export const findShot=(p:Project,time:number)=>{

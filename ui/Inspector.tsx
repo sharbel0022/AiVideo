@@ -1,10 +1,10 @@
 import {useEffect,useState} from 'react'
-import {captionsFile,clamp,clock,colors,layers,promptFor,recipes,round,saveFile,sourceTime,uid,type Asset,type Caption,type Mask,type Sound,type Tab,type Edit} from './domain'
+import {captionsFile,lockMissing,shotEdit,referencesInEdit,ordered,type Overlay,clamp,clock,colors,layers,promptFor,recipes,round,saveFile,sourceTime,uid,type Asset,type Caption,type Mask,type Sound,type Tab,type Edit} from './domain'
 import {useStudio} from './store'
 import {B,Check,Field,I,ModelButton,Num,Range,Select,Thumb,type Icon} from './widgets'
 const layerNames=Object.keys(layers) as Mask['layer'][]
 const tools:[Mask['type'],Icon,string][]=[['positive','plus','Positivt klick'],['negative','minus','Negativt klick'],['box','box','Dra en ruta'],['brush','brush','Pensel'],['erase','erase','Sudda']]
-const modes:Tab[]=['Klipp','Masker','Skapa','Effekter','Ljud','Text']
+const modes:Tab[]=['Klipp','Masker','Skapa','Garderob','Miljö','Lager','Effekter','Ljud','Text']
 export const names=(choices:Asset[],empty='Ingen')=>Object.fromEntries([['',empty],...choices.map(a=>[a.id,a.name])])
 export function Inspector(){
   const {tab,inspect,s,changeShot,preview,src,p,index}=useStudio()
@@ -14,7 +14,7 @@ export function Inspector(){
     <div className="scroll stack inspectorBody" key={tab+'-'+index}>
       {main&&s?.locked&&<B i="unlock" onClick={()=>changeShot({locked:false})}>Lås upp scenen</B>}
       {main&&!s?<p>Välj ett klipp eller lägg till en scen först.</p>:<fieldset disabled={main&&s?.locked} className="stack">
-        {tab==='Klipp'?<Clip/>:tab==='Masker'?<Masks/>:tab==='Skapa'?<Create/>:tab==='Effekter'?<Effects/>:tab==='Ljud'?<SoundPanel/>:<TextPanel/>}
+        {tab==='Klipp'?<Clip/>:tab==='Masker'?<Masks/>:tab==='Skapa'?<Create/>:tab==='Garderob'?<Wardrobe/>:tab==='Miljö'?<Environment/>:tab==='Lager'?<VisualLayers/>:tab==='Effekter'?<Effects/>:tab==='Ljud'?<SoundPanel/>:<TextPanel/>}
       </fieldset>}
     </div>
     {main&&!!src&&<div className="row previewButtons"><B tip="Testa en bild vid spelhuvudet" i="image" onClick={()=>preview(1/p.fps)}>1 bild</B><B i="clock" tip="Testa två sekunder" onClick={()=>preview(2)}>2 s</B><B i="play" className="primary" tip="Rendera hela scenen" onClick={()=>preview()}>Hela</B></div>}
@@ -48,13 +48,16 @@ function Masks(){
   if(!s)return null
   if(!src)return <p>Välj ett källklipp under Klipp för att markera områden.</p>
   const marks=s.masks||[],masked=marks.some(m=>m.layer===tool.layer)
-  const visual=assets.filter(a=>a.kind!=='audio'&&a.id!==s.sourceAssetId)
   const track=(kind:string,target:number)=>queueJob(kind,{shot:s,fps:p.fps,from:frame,to:target})
   const risk=jobs.find(j=>['track','sam'].includes(j.kind)&&j.params?.shot?.id===s.id&&j.status==='done')?.result?.riskFrames||[]
   return <>
+    <div className="lockGroup">
+      <Check label="IDENTITY LOCK · strikt" value={e.identityLock} onChange={identityLock=>edit({identityLock})}/>
+      {e.identityLock&&<small className={lockMissing(s)?'warning':''}>{lockMissing(s)?'Rita skydd över ansikte, hår, händer, hud eller förgrund.':'Markerade skydd återställs sist, även över text och toning. Granska täckningen på varje ruta.'}</small>}
+    </div>
     <div className="row maskLayers">{layerNames.map(key=><B key={key} style={{color:colors[key]}} aria-pressed={tool.layer===key} onClick={()=>setTool({...tool,layer:key,show:true})}>{layers[key]}</B>)}</div>
     <div className="row toolset">{tools.map(([type,i,name])=><B key={type} i={i} tip={name} aria-pressed={tool.type===type} onClick={()=>setTool({...tool,type,show:true})}/>)}</div>
-    <small>{tools.find(a=>a[0]===tool.type)?.[2]} · {tool.layer==='protect'?'Skydda ansikte, hår, händer och förgrund.':tool.layer==='person'?'Markera hela personen för att byta miljö.':'Täck hela plagget, även runt kanterna.'}</small>
+    <small>{tools.find(a=>a[0]===tool.type)?.[2]} · {tool.layer==='person'?'Markera hela personen för att byta miljö.':tool.layer==='garment'?'Täck plagget, även runt kanterna.':tool.layer==='background'?'Begränsa miljöbytet till detta område.':'Markeringar på det här lagret skyddar originalets pixlar.'}</small>
     {tool.type!=='box'&&<Range label="Penselradie (%)" value={tool.size} min={.1} max={15} step={.1} onChange={size=>setTool({...tool,size})}/>}
     <Check value={tool.show} onChange={show=>setTool({...tool,show})} label="Visa masker"/>
     <div className="pair"><B disabled={!marks.some(m=>m.layer===tool.layer&&m.frame===frame)} onClick={()=>changeShot({masks:marks.filter(m=>m.layer!==tool.layer||m.frame!==frame)})}>Rensa ruta</B><B disabled={!masked} onClick={()=>changeShot({masks:marks.filter(m=>m.layer!==tool.layer)})}>Rensa lager</B></div>
@@ -64,14 +67,31 @@ function Masks(){
     <B disabled={!marks.length||to===frame} onClick={()=>track('track',Math.min(to,max))}>Följ rörelse utan AI</B>
     <small>Rita egna korrigeringar på andra rutor för att interpolera maskerna. Godkänn ny spårning i jobbkön.</small>
     {risk.length>0&&<div className="warning">Granska osäkra rutor<div className="row wrap">{risk.slice(0,12).map(f=><B key={f} onClick={()=>seek(offset+f/p.fps)}>{f}</B>)}</div></div>}
+    <B i="layers" onClick={()=>inspect('Miljö')}>Välj miljö och kanter</B>
+    <B i="brush" onClick={()=>inspect('Garderob')}>Öppna garderoben</B>
+    <EnvironmentTools/>
+    <WardrobeTools/>
+  </>
+}
+function EnvironmentTools(){
+  const {s,assets,e,edit}=useStudio()
+  const visual=assets.filter(a=>a.kind!=='audio'&&a.id!==s?.sourceAssetId)
+  return <>
     <h3>Miljö</h3>
     <Select label="Bakgrund" options={names(visual,'Behåll originalet')} value={e.backgroundId||''} onChange={backgroundId=>edit({backgroundId})}/>
     <Select label="Kort bakgrundsfilm" value={e.loop||'loop'} options={{loop:'Upprepa',freeze:'Frys sista rutan',reverse:'Fram och tillbaka'}} onChange={loop=>edit({loop})}/>
+    <Check label="Följ kamerarörelse" value={e.followCamera} onChange={followCamera=>edit({followCamera})}/>
     <Check label="Kontaktskugga" value={e.shadow} onChange={shadow=>edit({shadow})}/>
     <Check label="Färgmatcha miljön" value={e.match} onChange={match=>edit({match})}/>
     <Range label="Bakgrundsoskärpa" value={e.blur??0} max={80} step={1} onChange={blur=>edit({blur})}/>
     <Range label="Reducera färgspill" value={e.spill??0} onChange={spill=>edit({spill})}/>
     <Range label="Kantmjukhet (px)" value={e.feather??2} max={30} step={1} onChange={feather=>edit({feather})}/>
+  </>
+}
+function WardrobeTools(){
+  const {s,assets,e,edit,inspect}=useStudio()
+  const visual=assets.filter(a=>a.kind!=='audio'&&a.id!==s?.sourceAssetId)
+  return <>
     <h3>Plagg</h3>
     <Range label="Marginal (px)" min={-60} max={100} step={1} value={e.margin??0} onChange={margin=>edit({margin})}/>
     <div className="row"><label className="row grow">Snabbfärg<input type="color" value={e.color||'#1b488a'} onChange={v=>edit({color:v.target.value,garmentId:''})}/></label>
@@ -82,17 +102,17 @@ function Masks(){
   </>
 }
 export function Create(){
-  const {s,p,model,changeShot,byId,src,assets,queueJob,show,inspect}=useStudio()
+  const {s,p,model,changeShot,byId,src,assets,queueJob,show,inspect,pick}=useStudio()
   const [kind,setKind]=useState('image')
   const [seconds,setSeconds]=useState('2')
-  const firstRef=s?.referenceIds?.find(id=>byId(id)?.kind==='image')||(src?.kind==='image'?src.id:'')
+  const firstRef=s?.referenceIds?.find(id=>!referencesInEdit(s?.edit).includes(id)&&byId(id)?.kind==='image')||(src?.kind==='image'?src.id:'')
   const [reference,setReference]=useState(firstRef)
   useEffect(()=>setReference(firstRef),[s?.id,firstRef])
   if(!s)return null
   const prompt=promptFor(p,s,recipes[p.style])
   const video=kind==='vace',image=kind==='image'
   const ref=byId(reference)
-  const reason=video&&(!src||src.kind!=='video'||!s.masks?.some(m=>m.layer==='garment'))?'Välj källfilm och markera plagget under Masker.':kind==='i2v'&&!ref?'Välj en referensbild.':!s.prompt.trim()&&!s.action.trim()&&!s.wardrobe.trim()?'Beskriv det du vill skapa.':''
+  const reason=video&&(!src||src.kind!=='video'||!s.masks?.some(m=>m.layer==='garment'))?'Välj källfilm och markera plagget under Masker.':kind==='i2v'&&!ref?'Välj en referensbild.':!s.prompt.trim()&&!s.action.trim()&&!s.wardrobe.trim()&&!s.background.trim()?'Beskriv det du vill skapa.':''
   function run(){
     if(!s)return
     const base={prompt,seed:s.seed}
@@ -104,6 +124,7 @@ export function Create(){
     {video&&<Field label="Plaggets snitt och material" value={s.wardrobe} onChange={wardrobe=>changeShot({wardrobe})}/>}
     <div className="row alignBottom"><Num label="Seed" max={Number.MAX_SAFE_INTEGER} value={s.seed} step={1} onChange={seed=>changeShot({seed})}/><B i="dice" tip="Slumpa seed" onClick={()=>changeShot({seed:Math.floor(Math.random()*1e8)})}/></div>
     {kind!=='t2v'&&<>
+      <B i="upload" onClick={()=>pick()}>Importera egen referens</B>
       <Select label="Godkänd referensbild" options={names(assets.filter(a=>a.kind==='image'),'Ingen referens')} value={reference} onChange={v=>{
         setReference(v)
         if(v)changeShot({referenceIds:[v,...s.referenceIds.filter(k=>k!==v)]})
@@ -193,5 +214,110 @@ function TextPanel(){
       <B i="trash" onClick={()=>{update({captions:cues.filter((_,i)=>i!==captionIndex)});setCaptionIndex(0)}}>Ta bort undertext</B>
     </>}
     <div className="pair"><B disabled={!cues.length} i="download" onClick={()=>download(false)}>SRT</B><B disabled={!cues.length} i="download" onClick={()=>download(true)}>VTT</B></div>
+  </>
+}
+
+const wardrobe={
+  'olive-green field uniform, cotton ripstop, natural folds, realistic collar and chest pockets, no insignia, flags or weapons':'Militäruniform',
+  'tailored charcoal wool suit, crisp lapels and white shirt':'Kostym',
+  'black tuxedo, satin peak lapels and white dress shirt':'Smoking',
+  'quilted navy winter jacket, high insulated collar and matte zipper':'Vinterjacka',
+  'historical linen shirt and wool waistcoat, hand stitched hems':'Historiska kläder',
+  'medieval plate armour, articulated steel and leather straps':'Medeltida rustning',
+  'athletic sportswear, breathable woven fabric with flat seams':'Sportkläder'
+}
+const settings={
+  'Nordic military barracks at dawn, steel lockers, bench and olive duffel bag, muted blue window light':'Militärförläggning',
+  'military classroom with rows of plain desks, soft overcast window light':'Militär utbildningslokal',
+  'Scandinavian pine forest, mist, diffused natural daylight':'Skog',
+  'minimal Nordic office, pale oak desks and soft directional light':'Kontor',
+  'stone castle hall with tall arched windows and worn oak benches':'Slott',
+  'luxury hotel lobby in pale marble and dark brass, warm ambient light':'Lyxhotell',
+  'rain-soaked cyberpunk street at night, reflected cyan signage':'Cyberpunkstad',
+  'historical market square with cobbled streets and timber houses':'Historisk stad'
+}
+function Wardrobe(){
+  const {s,assets,changeShot,inspect,pick,frame,byId,show,offset,seek,p}=useStudio()
+  const [reference,setReference]=useState('')
+  if(!s)return null
+  const refs=s.edit?.garmentGuides||[]
+  const atFrame=refs.some(g=>g.frame===frame)
+  const ref=byId(reference)
+  const masked=s.masks?.some(m=>m.layer==='garment'&&!['negative','erase'].includes(m.type))
+  return <>
+    <Select label="Välj plagg" options={{'':'Egen beskrivning',...wardrobe}} value={Object.hasOwn(wardrobe,s.wardrobe)?s.wardrobe:''} onChange={wardrobe=>changeShot({wardrobe})}/>
+    <Field label="Material, snitt och detaljer" value={s.wardrobe} rows={3} onChange={wardrobe=>changeShot({wardrobe})}/>
+    <small>Beskrivningen används under Skapa. För en direkt ändring kan du koppla bilder till utvalda rutor.</small>
+    <B i="brush" onClick={()=>inspect('Masker')}>{masked?'Justera plaggmask':'Markera plagget först'}</B>
+    <h3>Referenser i rörelse · {refs.length} / 8</h3>
+    <small>Välj en redigerad bild i samma utsnitt och pose som aktuell ruta. Granska händer och krage. Referenserna följer rörelsen vid rendering.</small>
+    <B i="upload" onClick={()=>pick()}>Importera plaggbild</B>
+    <Select label="Referens för aktuell ruta" options={names(assets.filter(a=>a.kind==='image'),'Välj redigerad bild')} value={reference} onChange={setReference}/>
+    {ref&&<button className="reference" onClick={()=>show(ref)}><Thumb a={ref}/>Granska bilden</button>}
+    <B i="check" disabled={!masked||!ref||refs.length>=8&&!atFrame} className="primary" onClick={()=>{
+      const garmentGuides=[...refs.filter(g=>g.frame!==frame),{frame,assetId:reference}].sort((a,b)=>a.frame-b.frame)
+      changeShot(shotEdit(s,{garmentGuides}))
+      setReference('')
+    }}>{atFrame?'Ersätt':'Godkänn för'} ruta {frame}</B>
+    {refs.map(g=><div key={g.frame} className="row referenceRow">
+      <button className="grow" onClick={()=>seek(offset+g.frame/p.fps)}><Thumb a={byId(g.assetId)}/>Ruta {g.frame}</button>
+      <B i="trash" tip={'Ta bort referens vid ruta '+g.frame} onClick={()=>changeShot(shotEdit(s,{garmentGuides:refs.filter(a=>a!==g)}))}/>
+    </div>)}
+    <WardrobeTools/>
+  </>
+}
+function Environment(){
+  const {s,changeShot,inspect,pick}=useStudio()
+  if(!s)return null
+  return <>
+    <Select label="Välj miljö" options={{'':'Egen beskrivning',...settings}} value={Object.hasOwn(settings,s.background)?s.background:''} onChange={background=>changeShot({background})}/>
+    <Field label="Plats och perspektiv" value={s.background} rows={3} onChange={background=>changeShot({background})}/>
+    <Field label="Ljussättning" value={s.lighting} rows={2} onChange={lighting=>changeShot({lighting})}/>
+    <B i="ai" onClick={()=>inspect('Skapa')}>Använd beskrivningen i Skapa</B>
+    <small>Godkänn en genererad bild som miljö i jobbkön eller importera en bild, film eller färdigrenderad Blender-scen.</small>
+    <B i="upload" onClick={()=>pick()}>Importera miljö</B>
+    <B i="brush" onClick={()=>inspect('Masker')}>Justera personmask</B>
+    <EnvironmentTools/>
+  </>
+}
+function VisualLayers(){
+  const {s,e,assets,pick,changeShot,byId,layerIndex,setLayerIndex}=useStudio()
+  if(!s)return null
+  const items=e.overlays||[]
+  const i=Math.max(0,Math.min(layerIndex,items.length-1))
+  const item=items[i]
+  function set(overlays:Overlay[],selected=i){
+    if(!s)return
+    changeShot(shotEdit(s,{overlays}))
+    setLayerIndex(selected)
+  }
+  function change(patch:Partial<Overlay>){
+    const next={...item,...patch}
+    next.x=round(Math.min(next.x,1-next.width))
+    next.y=round(Math.min(next.y,1-next.height))
+    set(items.map((l,n)=>n===i?next:l))
+  }
+  return <>
+    <h3>Bild och video · {items.length} / 4</h3>
+    <small>Översta lagret läggs framför bilden under hela scenen. Spelaren visar placeringen. Provrendera för att se masker, färg och identitetsskydd.</small>
+    <B i="upload" onClick={()=>pick()}>Importera till biblioteket</B>
+    {items.length<4&&<Select label="Nytt lager" options={names(assets.filter(a=>a.kind!=='audio'),'Välj bild eller video')} value="" onChange={assetId=>{
+      if(assetId)set([...items,{assetId,x:.55,y:.05,width:.4,height:.4,opacity:1}],items.length)
+    }}/>}
+    {items.map((l,n)=><button className="reference" key={n} aria-pressed={i===n} onClick={()=>setLayerIndex(n)}>
+      <Thumb a={byId(l.assetId)}/><span>V{n+2} · {byId(l.assetId)?.name||'Saknas'}</span>
+    </button>).reverse()}
+    {item&&<>
+      <div className="pair">
+        <B i="up" disabled={i===items.length-1} onClick={()=>set(ordered(items,i,i+1),i+1)}>Framåt</B>
+        <B i="down" disabled={!i} onClick={()=>set(ordered(items,i,i-1),i-1)}>Bakåt</B>
+      </div>
+      <Range label="Bredd" min={.02} value={item.width} onChange={width=>change({width})}/>
+      <Range label="Höjd" min={.02} value={item.height} onChange={height=>change({height})}/>
+      <Range label="Från vänster" max={round(1-item.width)} value={item.x} onChange={x=>change({x})}/>
+      <Range label="Från toppen" max={round(1-item.height)} value={item.y} onChange={y=>change({y})}/>
+      <Range label="Opacitet" value={item.opacity} onChange={opacity=>change({opacity})}/>
+      <B i="trash" onClick={()=>set(items.filter((_,n)=>n!==i),Math.max(0,i-1))}>Ta bort lager</B>
+    </>}
   </>
 }

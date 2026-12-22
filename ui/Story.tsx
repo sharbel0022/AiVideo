@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {cameras,clock,newShot,promptFor,recipes,round,saveFile,uid} from './domain'
+import {cameras,clock,referencesInEdit,newShot,promptFor,recipes,round,saveFile,uid} from './domain'
 import {B,Field,ModelButton,Num,Select,Thumb} from './widgets'
 import {useStudio} from './store'
 import {Cards} from './Editor'
@@ -24,7 +24,7 @@ export function Story(){
     if(!choices.length){fail('Skriv en handling i minst en olåst scen.');return}
     if(!confirm('Köa '+choices.length+' lokala jobb för olåsta scener? Du granskar resultatet för varje scen i jobbkön.'))return
     for(const q of choices){
-      const assetId=q.referenceIds.find(v=>byId(v)?.kind==='image')||(byId(q.sourceAssetId)?.kind==='image'?q.sourceAssetId:undefined)
+      const assetId=q.referenceIds.find(v=>!referencesInEdit(q.edit).includes(v)&&byId(v)?.kind==='image')||(byId(q.sourceAssetId)?.kind==='image'?q.sourceAssetId:undefined)
       if(!await queueJob(kind==='image'?'image':assetId?'i2v':'t2v',{prompt:promptFor(p,q,recipes[p.style]),seed:q.seed,assetId},q.id,true))break
     }
     modal('jobs')
@@ -34,6 +34,7 @@ export function Story(){
       <h2>Berättelse</h2>
       <Field label="Idé, manus eller scenlista" value={text} rows={7} max={16000} hint="En person hittar en nyckel. Den öppnar dörren till en annan vinter…" onChange={summary=>update({summary},'summary')}/>
       <div className="pair"><Select label="Språk" value={p.language} options={{sv:'Svenska',en:'Engelska',ar:'العربية'}} onChange={language=>update({language})}/><Num label="Önskad tid (s)" value={duration} min={1} onChange={setDuration}/></div>
+      <small>Lokalt manus med {model('D')?.name||'Qwen'}. Välj AI-regi för Astra.</small>
       <ModelButton model={model('D')} why={!text.trim()?'Skriv en idé för att skapa ett lokalt manus.':''} className="primary" onClick={()=>create()}>Skapa manus</ModelButton>
       <B i="layers" disabled={!text.trim()} onClick={toShots}>En scen per rad</B>
       <small>Låsta scener behålls. AI-förslag granskas i jobbkön innan något byts ut.</small>
@@ -71,7 +72,7 @@ export function Story(){
           <Field label="Modellprompt" value={s.prompt} rows={3} onChange={prompt=>changeShot({prompt})}/>
           <Select label="Delad karaktärs-, plagg- eller miljöbild" value="" options={names(images.filter(a=>!s.referenceIds.includes(a.id)),'Lägg till referens')} onChange={v=>{if(v)changeShot({referenceIds:[v,...s.referenceIds]})}}/>
           <small>Första bilden blir aktiv referens. Välj en annan under Skapa.</small>
-          {s.referenceIds.map((k,i)=><div className="row referenceRow" key={k+i}><button className="grow" disabled={!byId(k)} onClick={()=>show(byId(k)!)}><Thumb a={byId(k)}/>{byId(k)?.name||'Saknas'}</button><B tip="Koppla loss referens" i="close" onClick={()=>changeShot({referenceIds:s.referenceIds.filter(v=>v!==k)})}/></div>)}
+          {s.referenceIds.map((k,i)=><div className="row referenceRow" key={k+i}><button className="grow" disabled={!byId(k)} onClick={()=>show(byId(k)!)}><Thumb a={byId(k)}/>{byId(k)?.name||'Saknas'}</button><B tip={referencesInEdit(s.edit).includes(k)?'Ta först bort lagret eller plaggreferensen':'Koppla loss referens'} disabled={referencesInEdit(s.edit).includes(k)} i="close" onClick={()=>changeShot({referenceIds:s.referenceIds.filter(v=>v!==k)})}/></div>)}
           <B i="ai" className="primary" onClick={()=>inspect('Skapa')}>Skapa bild eller film</B>
         </fieldset>
       </>}

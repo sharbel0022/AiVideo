@@ -195,6 +195,12 @@ export function Player(){
     }}>
       {src&&s?<><div className="screen source" style={image}>
         <Visual asset={src} seconds={sourceTime(s,time)} play={playing} volume={e.mute?0:e.volume??1} speed={speed}/>
+        {!compare&&tab==='Lager'&&e.overlays?.map((layer,i)=>{
+          const a=byId(layer.assetId)
+          return a&&<div className="layerView" key={i} style={{left:layer.x*100+'%',top:layer.y*100+'%',width:layer.width*100+'%',height:layer.height*100+'%',opacity:layer.opacity}}>
+            <Visual asset={a} seconds={time} play={playing}/>
+          </div>
+        })}
         {editing&&!s.locked&&<Paint key={s.id}/>}
         {!compare&&!editing&&cue&&<span className="cue" dir="auto">{cue.text}</span>}
         {compare&&!side&&<div className="after" style={{clipPath:'inset(0 0 0 '+split+'%)'}}><Visual asset={compare} seconds={time-start} play={playing}/></div>}
@@ -217,7 +223,7 @@ export function Player(){
         <B tip={playing?'Pausa':'Spela'} i={playing?'pause':'play'} className="primary play" disabled={!total} onClick={()=>setPlaying(!playing)}/>
         <B tip="Nästa bildruta (→)" i="next" disabled={!total} onClick={()=>seek(now+1/p.fps)}/>
       </div>
-      <div className="row"><small className="sourceLabel">{compare?'Jämförelse':'Källbild'}</small><B i="film" tip="Rendera scen med alla ändringar" disabled={!src} onClick={()=>preview()}>Se scen</B></div>
+      <div className="row"><small className="sourceLabel">{compare?'Jämförelse':tab==='Lager'?'Lager':'Källbild'}</small><B i="film" tip="Rendera scen med alla ändringar" disabled={!src} onClick={()=>preview()}>Se scen</B></div>
     </div>
     <input className="scrubber" type="range" aria-label="Spolning" min={0} max={Math.max(0,total-1/p.fps)} value={now} step={1/p.fps} disabled={!total} onChange={e=>seek(+e.target.value)}/>
   </section>

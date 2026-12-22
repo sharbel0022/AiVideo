@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type ButtonHTMLAttributes,type ReactNode} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState,type ButtonHTMLAttributes,type ReactNode} from 'react'
 import {type Asset,type Model} from './domain'
 const icons={
   plus:'M12 4v16M4 12h16',minus:'M5 12h14',right:'M5 12h14m-6-6 6 6-6 6',back:'M19 12H5m6-6-6 6 6 6',down:'M12 4v16m6-6-6 6-6-6',up:'M12 20V4m6 6-6-6-6 6',close:'M5 5l14 14m0-14L5 19',
@@ -34,7 +34,14 @@ export function B({i,tip,children,...rest}:ButtonHTMLAttributes<HTMLButtonElemen
 }
 export function Modal({title,children,close,wide=false}:{title:string,children:ReactNode,close:()=>void,wide?:boolean}){
   const el=useRef<HTMLDialogElement>(null)
-  useEffect(()=>{const d=el.current!;d.showModal();return ()=>d.close()},[])
+  useLayoutEffect(()=>{
+    const d=el.current!,previous=document.activeElement
+    d.showModal()
+    return ()=>{
+      d.close()
+      if(previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true})
+    }
+  },[])
   return <dialog ref={el} aria-label={title} className={wide?'wide':''} onCancel={e=>{e.preventDefault();close()}}><div className="dialogHead row"><h2 className="grow">{title}</h2><B tip="Stäng" i="close" onClick={close}/></div><div className="dialogBody stack">{children}</div></dialog>
 }
 export function Field({label,value,onChange,rows=0,hint,max=2000}:{label:string,value:string,onChange:(v:string)=>void,rows?:number,hint?:string,max?:number}){

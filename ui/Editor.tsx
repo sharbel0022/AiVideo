@@ -26,14 +26,14 @@ export function Cards(){
   </div>
 }
 function Library(){
-  const {lib,setLib,assets,pick,addAsset,show,p}=useStudio()
+  const {lib,setLib,assets,pick,addAsset,show,p,state,open}=useStudio()
   const [q,setQ]=useState('')
   const list=assets.filter(a=>a.name.toLowerCase().includes(q.toLowerCase()))
   return <aside className="library" aria-label="Bibliotek">
-    <div className="row tabs"><B aria-pressed={lib==='Scener'} onClick={()=>setLib('Scener')}>Scener {p.shots.length}</B><B aria-pressed={lib==='Media'} onClick={()=>setLib('Media')}>Media</B></div>
+    <div className="row tabs"><B aria-pressed={lib==='Scener'} onClick={()=>setLib('Scener')}>Scener {p.shots.length}</B><B aria-pressed={lib==='Media'} onClick={()=>setLib('Media')}>Media</B><B aria-pressed={lib==='Projekt'} onClick={()=>setLib('Projekt')}>Projekt</B></div>
     <div className="scroll stack">
       <B i="upload" onClick={()=>pick()}>Importera media</B>
-      {lib==='Scener'?<Cards/>:<>
+      {lib==='Scener'?<Cards/>:lib==='Projekt'?state.projects.map(doc=><button className="version" key={doc.projectId} aria-pressed={doc.projectId===p.projectId} onClick={()=>open(doc)}>{doc.title}</button>):<>
         <input aria-label="Sök media" placeholder="Sök media…" value={q} onChange={e=>setQ(e.target.value)}/>
         {!list.length&&<p>{q?'Inga träffar.':'Dra hit en fil eller välj Importera media.'}</p>}
         <div className="libraryGrid">
@@ -47,7 +47,7 @@ function Library(){
   </aside>
 }
 function Timeline(){
-  const {s,p,index,byId,total,now,seek,select,move,inspect,update,setAudioIndex,setCaptionIndex,snap,setSnap,addAsset,split,duplicate,remove,frame,undo,canUndo,canRedo,insert}=useStudio()
+  const {s,p,index,byId,total,now,seek,select,move,inspect,update,setLayerIndex,setAudioIndex,setCaptionIndex,snap,setSnap,addAsset,split,duplicate,remove,frame,undo,canUndo,canRedo,insert}=useStudio()
   const [zoom,setZoom]=useState(1)
   const ref=useRef<HTMLDivElement>(null)
   let end=0
@@ -61,7 +61,9 @@ function Timeline(){
     return n
   })
   const laneCount=(type:'music'|'voice')=>Math.max(1,lanes[type].length)
-  const rows={gridTemplateRows:'24px minmax(32px,1.55fr) '+(['music','voice'] as const).map(key=>'minmax('+Math.min(laneCount(key)*24,48)+'px,1fr)').join(' ')+' minmax(24px,1fr)'}
+  const highest=p.shots.reduce((n,shot)=>Math.max(n,shot.edit?.overlays?.length||0),0)
+  const overlays=Array.from({length:highest},(_,i)=>highest-i-1)
+  const rows={minHeight:142+highest*27,gridTemplateRows:'24px '+'24px '.repeat(highest)+'minmax(32px,1.55fr) '+(['music','voice'] as const).map(key=>'minmax('+Math.min(laneCount(key)*24,48)+'px,1fr)').join(' ')+' minmax(24px,1fr)'}
 
   const pct=(n:number)=>100*n/(total||1)+'%'
   const ticks=[1,2,5,10,15,30,60,120,240,600,1200,2400].find(n=>total/n<12*zoom)||2400
@@ -99,11 +101,15 @@ function Timeline(){
       <B i="plus" tip="Öka zoom" disabled={zoom>=20} onClick={()=>setZoom(Math.min(20,zoom*2))}/>
       <B i="fit" tip="Visa hela filmen" onClick={()=>setZoom(1)}/>
     </div>
-    <div className="tracks">
-      <div className="trackNames lanes" style={rows}><span>{clock(total)}</span><span><I n="film"/>Bild</span><span><I n="music"/>Ljud</span><span><I n="mic"/>Berättare</span><span><I n="text"/>Text</span></div>
+    <div className="tracks" style={{overflowY:'auto'}}>
+      <div className="trackNames lanes" style={rows}><span>{clock(total)}</span>{overlays.map(n=><span key={n}><I n="layers"/>V{n+2}</span>)}<span><I n="film"/>Bild</span><span><I n="music"/>Ljud</span><span><I n="mic"/>Berättare</span><span><I n="text"/>Text</span></div>
       <div className="trackScroll" ref={ref}>
         <div className="lanes bars" style={{...rows,width:zoom*100+'%'}} onDragOver={e=>e.preventDefault()} onDrop={e=>{const t=position(e);const pos=spans.findIndex(k=>k>=t);drop(e,pos===-1?p.shots.length:pos)}}>
           <div className="ruler" onClick={e=>seek(position(e))}>{Array.from({length:Math.max(1,Math.ceil(total/ticks))},(_,i)=><span key={i} style={{left:pct(i*ticks)}}>{clock(i*ticks)}</span>)}</div>
+          {overlays.map(n=><div key={n} className="overlayTrack">{p.shots.map((item,i)=>{
+            const layer=item.edit?.overlays?.[n]
+            return layer&&<button key={item.id} style={{left:pct(spans[i]),width:pct(item.duration)}} onClick={()=>{select(i);setLayerIndex(n);inspect('Lager')}}>V{n+2} · {byId(layer.assetId)?.name||'Saknas'}</button>
+          })}</div>)}
           <div className="videoTrack">{p.shots.map((item,i)=>{
             const a=byId(item.sourceAssetId)
             return <button key={item.id} title={titleOf(item,i)} aria-pressed={index===i} style={{left:pct(spans[i]),width:pct(item.duration)}} draggable onDragStart={e=>e.dataTransfer.setData('shot',String(i))} onDrop={e=>{const source=e.dataTransfer.getData('shot');if(source!==''){e.stopPropagation();move(+source,i)}}} onClick={e=>{const r=e.currentTarget.getBoundingClientRect();const seconds=round(Math.round(clamp((e.clientX-r.left)/r.width,0,1)*item.duration*p.fps)/p.fps);select(i,clamp(seconds,0,item.duration-1/p.fps))}}>
@@ -127,15 +133,17 @@ function Handle({value,resize,side}:{value:number,resize:(n:number)=>void,side:'
     onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(first.current+(horizontal?-e.clientY:side==='vänster'?e.clientX:-e.clientX))}}/>
 }
 export function Editor(){
-  const {left,right}=useStudio()
-  const [l,setL]=useState(250),[r,setR]=useState(310),[b,setB]=useState(Math.round(clamp(innerHeight*.28,211,310)))
-  return <main className="editor" style={{gridTemplateRows:'minmax(0,1fr) 5px min('+b+'px, 42vh)'}}>
+  const {left,right,p}=useStudio()
+  const layerCount=p.shots.reduce((n,shot)=>Math.max(n,shot.edit?.overlays?.length||0),0)
+  const [l,setL]=useState(250),[r,setR]=useState(310),[b,setB]=useState<number>()
+  const timeline=b??Math.max(Math.round(clamp(innerHeight*.28,211,310)),210+layerCount*27)
+  return <main className="editor" style={{gridTemplateRows:'minmax(0,1fr) 5px min('+timeline+'px, 42vh)'}}>
     <div className="bench" style={{gridTemplateColumns:(left?l+'px 5px ':'')+'minmax(0,1fr)'+(right?' 5px '+r+'px':'')}}>
       {left&&<><Library/><Handle side="vänster" value={l} resize={v=>setL(clamp(v,214,Math.min(innerWidth*.27,520)))}/></>}
       <Player/>
       {right&&<><Handle side="höger" value={r} resize={v=>setR(clamp(v,284,Math.min(innerWidth*.31,550)))}/><Inspector/></>}
     </div>
-    <Handle side="nedre" value={b} resize={v=>setB(clamp(v,190,innerHeight*.42))}/>
+    <Handle side="nedre" value={timeline} resize={v=>setB(clamp(v,190,innerHeight*.42))}/>
     <Timeline/>
   </main>
 }

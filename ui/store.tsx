@@ -1,5 +1,5 @@
 import {createContext,useContext,useEffect,useRef,useState} from 'react'
-import {active,blank,clamp,cut,findShot,fitSize,id,jobName,lengthOf,newShot,ordered,round,type Asset,type Dialog,type Edit,type Job,type Mode,type Project,type Shot,type State,type Tab,type Tool} from './domain'
+import {active,blank,clamp,cut,findShot,fitSize,id,lockMissing,jobName,lengthOf,newShot,ordered,round,type Asset,type Dialog,type Edit,type Job,type Mode,type Project,type Shot,type State,type Tab,type Tool} from './domain'
 export const Studio=createContext<ReturnType<typeof useStudioRoot>>(null!)
 export const useStudio=()=>useContext(Studio)
 let token=''
@@ -22,7 +22,7 @@ export function useStudioRoot(){
   const [opened,setOpen]=useState(false)
   const [mode,setMode]=useState<Mode>('edit')
   const [tab,setTab]=useState<Tab>('Klipp')
-  const [lib,setLib]=useState<'Scener'|'Media'>('Scener')
+  const [lib,setLib]=useState<'Scener'|'Media'|'Projekt'>('Scener')
   const [tool,setTool]=useState<Tool>({layer:'person',type:'box',size:2,show:true})
   const [dialog,modal]=useState<Dialog|null>(null)
   const [media,setMedia]=useState<Asset>()
@@ -34,7 +34,10 @@ export function useStudioRoot(){
   const [selected,setSelected]=useState(0)
   const [time,setTime]=useState(0)
   const [playing,setPlaying]=useState(false)
+  const [analysisId,setAnalysisId]=useState('')
+  const [brief,setBrief]=useState('')
   const [compare,setCompare]=useState<Asset>()
+  const [layerIndex,setLayerIndex]=useState(0)
   const [audioIndex,setAudioIndex]=useState(0)
   const [captionIndex,setCaptionIndex]=useState(0)
   const [left,setLeft]=useState(true),[right,setRight]=useState(true)
@@ -85,7 +88,7 @@ export function useStudioRoot(){
     document.title=(opened?p.title+' · ':'')+(state.settings?.name||'Filmverkstan')
   },[opened,p.title,state.settings?.name])
   useEffect(()=>{if(compare&&jobs.some(j=>j.result?.assetId===compare.id&&j.kind==='preview'&&j.params?.project?.shots?.[0]?.id!==s?.id))setCompare(undefined)},[s?.id,s?.sourceAssetId,p.projectId])
-  useEffect(()=>{if(dialog||mode==='story'||!opened)setPlaying(false)},[dialog,mode,opened])
+  useEffect(()=>{if(dialog||mode!=='edit'||!opened)setPlaying(false)},[dialog,mode,opened])
   function save(){
     const a=store.current
     clearTimeout(a.timer)
@@ -138,7 +141,7 @@ export function useStudioRoot(){
     await save()
     if(store.current.dirty)return
     before.current=[];after.current=[];lastChange.current.key=''
-    project.current=doc;setP(doc);setMode(mode);setOpen(true);setTime(0);setSelected(0);setPlaying(false);setCompare(undefined);setTab('Klipp')
+    project.current=doc;setP(doc);setMode(mode);setOpen(true);setTime(0);setSelected(0);setPlaying(false);setBrief('');setAnalysisId('');setCompare(undefined);setTab('Klipp')
     setLib(doc.shots.length?'Scener':'Media');setLeft(true);setRight(true);setAudioIndex(0);setCaptionIndex(0);setProblem('');close()
     if(write){commit(doc);await save()}
   }
@@ -147,7 +150,7 @@ export function useStudioRoot(){
     if(!store.current.dirty){setOpen(false);close();refresh()}
   }
   function show(a:Asset){setMedia(a);modal('media')}
-  function select(i:number,t=0){if(i!==index)setCompare(undefined);setPlaying(false);setSelected(i);setTime(t)}
+  function select(i:number,t=0){if(i!==index){setCompare(undefined);setAnalysisId('')}setPlaying(false);setSelected(i);setTime(t)}
   function seek(t:number){
     const at=findShot(p,clamp(t,0,Math.max(0,total-1/p.fps)))
     select(at.index,round(Math.round(at.time*p.fps)/p.fps))
@@ -158,6 +161,7 @@ export function useStudioRoot(){
     update({shots:ordered(p.shots,from,to)});select(to)
   }
   function insert(item=newShot(),pos=p.shots.length){
+    setAnalysisId('')
     const shots=p.shots.slice()
     shots.splice(pos,0,item);update({shots});select(pos)
   }
@@ -217,6 +221,7 @@ export function useStudioRoot(){
         update({shots:visuals,audio:[...(project.current.audio||[]),...sounds]})
       }
       setLib('Media');setLeft(true)
+      if(first?.kind==='video')setAnalysisId('')
       const warnings=result.flatMap(a=>a.warnings??[])
       if(warnings.length)setProblem(warnings.join(' · '))
       else notify('Importerade '+result.length+' filer. Originalen är bevarade.')
@@ -236,6 +241,7 @@ export function useStudioRoot(){
   }
   function preview(duration?:number){
     if(!s)return
+    if(lockMissing(s)){fail('Rita ett skydd i Masker innan du använder Identity Lock.');inspect('Masker');return}
     const single=duration===1/p.fps
     const start=single?time:duration?Math.min(time,Math.max(0,s.duration-duration)):0
     const shot=start>0?cut(s,start,s.duration,p.fps):s
@@ -248,5 +254,5 @@ export function useStudioRoot(){
   async function post(path:string,body:unknown={}){
     try{await api(path,body);await refresh();return true}catch(error){fail(error);return false}
   }
-  return {state,opened,p,s,e,src,mode,setMode,tab,inspect,lib,setLib,tool,setTool,dialog,modal,close,media,notice,notify,problem,setProblem,fail,status,busy,pending,index,time,setTime,setSelected,playing,setPlaying,compare,setCompare,audioIndex,setAudioIndex,captionIndex,setCaptionIndex,left,right,setLeft,setRight,snap,setSnap,file,queue,jobs,assets,byId,model,total,offset,frame,now,canUndo,canRedo,refresh,save,update,changeShot,edit,undo,open,home,show,select,seek,move,insert,duplicate,remove,split,addAudio,addAsset,pick,upload,files,queueJob,preview,post,offline}
+  return {state,layerIndex,setLayerIndex,analysisId,setAnalysisId,brief,setBrief,opened,p,s,e,src,mode,setMode,tab,inspect,lib,setLib,tool,setTool,dialog,modal,close,media,notice,notify,problem,setProblem,fail,status,busy,pending,index,time,setTime,setSelected,playing,setPlaying,compare,setCompare,audioIndex,setAudioIndex,captionIndex,setCaptionIndex,left,right,setLeft,setRight,snap,setSnap,file,queue,jobs,assets,byId,model,total,offset,frame,now,canUndo,canRedo,refresh,save,update,changeShot,edit,undo,open,home,show,select,seek,move,insert,duplicate,remove,split,addAudio,addAsset,pick,upload,files,queueJob,preview,post,offline}
 }

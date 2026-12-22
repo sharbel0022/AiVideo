@@ -6,7 +6,9 @@ import {B,I,Thumb} from './widgets'
 import {Dialogs,Report} from './Dialogs'
 import {Editor} from './Editor'
 import {Story} from './Story'
+import {Director} from './Director'
 import './styles.css'
+import './studio.css'
 
 function Home(){
   const {state,open,byId,show,modal,pick}=useStudio()
@@ -32,6 +34,7 @@ function Home(){
     {state.demoError&&<p className="warning">{state.demoError}</p>}
     <div className="homeTitle row"><h2 className="grow">Börja skapa</h2><B i="file" className="link" onClick={()=>pick('json')}>Importera Astra-JSON</B></div>
     <div className="choices">
+      <button onClick={()=>open(blank('Min regiplan'),'director',true)}><span><I n="ai" size={24}/></span><div><strong>AI-regi</strong><small>Planera med Astra eller lokalt</small></div><I n="right"/></button>
       <button onClick={()=>modal('new')}><span><I n="plus" size={24}/></span><div><strong>Nytt projekt</strong><small>Välj format och bildfrekvens</small></div><I n="right"/></button>
       <button onClick={()=>pick('new')}><span><I n="film" size={24}/></span><div><strong>Redigera min video</strong><small>Öppna ett eget klipp</small></div><I n="right"/></button>
       <button onClick={()=>open(blank('Min berättelse'),'story',true)}><span><I n="story" size={24}/></span><div><strong>Skapa från berättelse</strong><small>Gör en idé till scener</small></div><I n="right"/></button>
@@ -57,12 +60,12 @@ function Header(){
     {opened?<><span className="separator"/>
       <button className="projectTitle" title="Projektinställningar och historik" onClick={()=>modal('save')}><span dir="auto">{p.title}</span><I n="edit" size={14}/></button>
       {missing?<button className="warning" onClick={()=>modal('save')}><I n="alert"/>Saknas ({missing})</button>:<button className={'saveInfo '+(status==='Spara igen'?'warning':'')} onClick={save} title="Spara (Ctrl+S)">{status}</button>}
-      <nav className="row"><B i="story" aria-pressed={mode==='story'} onClick={()=>setMode('story')}>Manus</B><B i="film" aria-pressed={mode==='edit'} onClick={()=>setMode('edit')}>Redigera</B></nav>
+      <nav className="row" aria-label="Arbetsyta"><B i="ai" aria-pressed={mode==='director'} onClick={()=>setMode('director')}>AI-regi</B><B i="story" aria-pressed={mode==='story'} onClick={()=>setMode('story')}>Manus</B><B i="film" aria-pressed={mode==='edit'} onClick={()=>setMode('edit')}>Redigera</B><B i="compare" aria-pressed={mode==='quality'} onClick={()=>setMode('quality')}>Kvalitet</B></nav>
     </>:<span className="local"><i className={offline?'off':''}/>{offline?'Ingen kontakt':'Lokal studio'}</span>}
     <span className="grow"/>
     {!opened&&<Report/>}
-    <B i="chip" onClick={()=>modal('models')}>Modeller</B>
-    <B i="queue" title={running?jobName[running.kind]+' · '+running.message:'Jobbkö'} onClick={()=>modal('jobs')}>Jobbkö{queue.length?' '+queue.length:''}{running?<span className="accent">{Math.round(100*running.progress)}%</span>:null}</B>
+    <B i="chip" className="modelLink" aria-label="Modeller" title="Modeller" onClick={()=>modal('models')}><span>Modeller</span></B>
+    <B className="queueLink" i="queue" title={running?jobName[running.kind]+' · '+running.message:'Jobbkö'} onClick={()=>modal('jobs')}>Jobbkö{queue.length?' '+queue.length:''}{running?<span className="accent">{Math.round(100*running.progress)}%</span>:null}</B>
     <B i="settings" tip="Studioinställningar" onClick={()=>modal('settings')}/>
     {opened&&<><B i="help" tip="Kortkommandon" onClick={()=>modal('help')}/><B className="primary" i="download" onClick={()=>modal('export')}>Exportera</B></>}
   </header>
@@ -81,7 +84,7 @@ function App(){
         if(e.key.toLowerCase()==='s')save()
         else undo(e.shiftKey||e.key.toLowerCase()==='y')
       }
-      if(mode==='story'||!total)return
+      if(mode!=='edit'||!total)return
       if(e.key===' '&&tag!=='BUTTON'){e.preventDefault();setPlaying(!playing)}
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();seek(now+(e.key==='ArrowRight'?1:-1)/p.fps)}
     }
@@ -92,7 +95,7 @@ function App(){
     <div className="shell" onDragOver={e=>{e.preventDefault();if(e.dataTransfer.types.includes('Files'))setHover(true)}} onDragLeave={e=>{if(!e.relatedTarget)setHover(false)}} onDrop={e=>{e.preventDefault();setHover(false);if(e.dataTransfer.files.length)files(Array.from(e.dataTransfer.files),opened?'import':'new')}}>
       <input hidden ref={file} type="file" onChange={e=>files(Array.from(e.currentTarget.files||[]))}/>
       <Header/>
-      {!state.token?<div className="empty"><h2>{offline?'Söker efter den lokala servern…':'Öppnar studion…'}</h2></div>:!opened?<Home/>:mode==='edit'?<Editor/>:<Story/>}
+      {!state.token?<div className="empty"><h2>{offline?'Söker efter den lokala servern…':'Öppnar studion…'}</h2></div>:!opened?<Home/>:mode==='edit'?<Editor/>:mode==='story'?<Story/>:<Director key={p.projectId}/>}
       {hover&&<div className="drop"><I n="upload" size={38}/>Släpp här för att importera</div>}
       {!dialog&&(problem||offline||busy||notice)&&<div className={'toast row '+(problem||offline?'warning':'')} role={problem?'alert':'status'}>{offline?'Tappade anslutningen. Försöker igen…':problem||busy||notice}{!!problem&&<B i="close" tip="Stäng meddelande" onClick={()=>setProblem('')}/>}</div>}
       <Dialogs/>
