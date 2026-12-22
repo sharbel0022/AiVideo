@@ -44,7 +44,6 @@ def generate(kind,p,assets,out,progress,w,h,n):
     from PIL import Image
     image=kind=='image'
     ref=p.get('assetId')
-    if image:w,h,n=768,448,1
     with Comfy() as c:
         if ref:cv2.imwrite(str(c.input/'ref.png'),frame_for(assets[ref],w,h))
         graph=build(kind,w,h,n,p['prompt'],p['seed'],4 if image else 22,bool(ref))
@@ -66,7 +65,7 @@ def windows(count,size,overlap=4):
 def vace(p,assets,out,progress,w,h,n):
     import cv2,numpy as np
     from render_media import Library,Reader,Ramp,resize
-    from render_masks import Masks,garment_mask
+    from render_masks import Masks,garment_mask,protection
     shot,fps=p['shot'],p['fps']
     if not any(m['layer']=='garment' for m in shot.get('masks',[])):raise ValueError('Markera plagget före generering.')
     media=Library(assets).get(shot['sourceAssetId'])
@@ -77,8 +76,10 @@ def vace(p,assets,out,progress,w,h,n):
     opts=dict(shot.get('edit',{}))
     for k in ('feather','margin'):opts[k]=opts.get(k,0)*a/media.info['width']
     masks=Masks(shot,a,b)
+    if opts.get('identityLock') and not protection(masks.at(0)).any():
+        raise ValueError('IDENTITY LOCK kräver skydd i första bildrutan före generering.')
     ref=p.get('referenceId')
-    identity=dict(shot={k:v for k,v in shot.items() if k not in ('dialogue','narration')},media=media.digest,fps=fps,size=[w,h,n],seed=p['seed'],prompt=p['prompt'],reference=Library(assets).get(ref).digest if ref else None,engine='vace.3/ComfyUI-0.49',weights=[x['sha256'] for x in groups('B')])
+    identity=dict(shot={k:v for k,v in shot.items() if k not in ('dialogue','narration')},media=media.digest,fps=fps,size=[w,h,n],seed=p['seed'],prompt=p['prompt'],reference=Library(assets).get(ref).digest if ref else None,engine='vace.4/ComfyUI-0.49',weights=[x['sha256'] for x in groups('B')])
     key=hashlib.sha256(json.dumps(identity,sort_keys=True).encode()).hexdigest()
     folder=H/'cache/inference'/key
     folder.mkdir(exist_ok=True,parents=True)
@@ -98,7 +99,10 @@ def vace(p,assets,out,progress,w,h,n):
             for j in range(start,end):
                 raw=reader.at(round((shot['sourceIn']+clock.source(j/fps))*fps))
                 frames.append(resize(raw,w,h,'contain'))
-                alpha.append(resize(garment_mask(masks.at(j),opts),w,h,'contain'))
+                regions=masks.at(j)
+                if opts.get('identityLock') and not protection(regions).any():
+                    raise ValueError(f'IDENTITY LOCK saknar skydd i bildruta {j}.')
+                alpha.append(resize(garment_mask(regions,opts),w,h,'contain'))
             padded=max(5,1+4*math.ceil((length-1)/4))
             if np.max(alpha)<10:result=np.stack(frames)
             else:
@@ -153,6 +157,15 @@ def vace(p,assets,out,progress,w,h,n):
     encode(dest,joined(),fps)
     return dict(file=dest,metrics=dict(width=w,height=h,frames=total,generatedWindows=windows_used,reused=reused,seed=p['seed'],referenceWeight=round(sum(contribution)/max(1,len(contribution)),4)))
 
+def memory_error(exc):
+    if isinstance(exc,MemoryError):
+        return True
+    # Match memory exhaustion, never a generic frame/parameter error.
+    return bool(re.search(r"out[ _-]of[ _-]memory|outofmemoryerror|\bOOM\b|too little (?:V?RAM|memory)|"
+                          r"(?:failed|unable|cannot) to allocate|allocation (?:failed|on device)|"
+                          r"not enough (?:V?RAM|memory)|för lite ledigt (?:V?RAM|minne)",
+                          str(exc),re.I))
+
 def run(kind,params,assets,out,progress):
     init()
     if kind=='repair':
@@ -183,15 +196,19 @@ def run(kind,params,assets,out,progress):
                 result=dict(file=dest)
             else:result=speech_text(assets[params['assetId']])
         else:
-            profiles=[(448,256,17),(384,224,17),(320,192,9)] if kind=='vace' else [(512,288,33),(448,256,33),(384,224,17)]
+            profiles = {
+                'vace': [(448,256,17),(384,224,17),(320,192,9)],
+                'image': [(768,448,1),(640,384,1),(512,320,1)]
+            }.get(kind, [(512,288,33),(448,256,33),(384,224,17)])
             profile=tuple(read(H/'data'/f'{mid}-profile.json',profiles[0]))
             for i,(w,h,n) in enumerate(profiles[profiles.index(profile):] if profile in profiles else profiles):
                 try:
                     result=(vace(params,assets,out,progress,w,h,n) if kind=='vace' else generate(kind,params,assets,out,progress,w,h,n))
+                    result.setdefault('metrics',{})['memoryRetries']=i
                     atomic(H/'data'/f'{mid}-profile.json',[w,h,n])
                     break
                 except (MemoryError,RuntimeError) as e:
-                    if not re.search('memory|RAM|minne|allocation',str(e),re.I) or (w,h,n)==profiles[-1]:raise
+                    if not memory_error(e) or (w,h,n)==profiles[-1]:raise
                     progress(.02,'Minnet tog slut. Nytt försök med mindre profil.')
                     time.sleep(2)
         result.setdefault('metrics',{}).update(**meter.finish(),model=NAMES[mid])

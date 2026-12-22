@@ -158,6 +158,9 @@ class Queue:
         temp = self.working / (jid + ".json")
         temp.unlink(missing_ok=True)
         env = dict(os.environ, FILMSTUDIO_HOME=str(home), PYTHONUTF8="1", HF_HUB_DISABLE_TELEMETRY="1")
+        env.pop("CODEX_API_KEY", None)
+        if job["kind"] != "direct" or job["params"].get("provider") != "api":
+            env.pop("OPENAI_API_KEY", None)
         proc = subprocess.Popen([sys.executable, "-B", str(BASE / "server_worker.py"), jid],
                                 cwd=BASE, env=env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

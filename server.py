@@ -25,6 +25,7 @@ from starlette.datastructures import UploadFile
 from db import StudioDB, encode
 from server_media import MAX_UPLOAD, RESERVE, ingest, safe_file, safe_name, store_original
 from server_queue import Queue
+from studio_jobs import artifact, director_status, hardware_load, prepare_transfer, transfer
 from server_validation import IDENTIFIER, MAX_JSON, SCHEMA_FILE, placeholders, project_data, validate_job
 
 BASE = Path(__file__).resolve().parent
@@ -252,8 +253,20 @@ def create_app(home: Path = HOME):
         snapshot["assets"] = [asset for asset in snapshot["assets"] if asset["id"] in ids]
         for project in snapshot["projects"]:
             placeholders(project, ids)
-        return JSONResponse(dict(snapshot, token=token, models=state.models,
+        return JSONResponse(dict(snapshot, token=token, models=state.models, hardware=hardware_load(),
                                  cacheBytes=state.cache_bytes, demoError=state.demo_error))
+
+    @app.get("/api/director")
+    def director_info():
+        return director_status(home)
+
+    @app.get("/api/director/transfer/{jid}")
+    def transfer_info(jid: str):
+        return transfer(db, home, jid)[0]
+
+    @app.get("/api/artifacts/{jid}/{name}")
+    def studio_artifact(jid: str, name: str):
+        return FileResponse(artifact(db, home, jid, name))
 
     @app.post("/api/settings")
     async def settings(req: Request):
@@ -291,11 +304,18 @@ def create_app(home: Path = HOME):
         try:
             asset = ingest(home, path, aid, file.filename, digest)
             db.asset_save(asset)
-            return asset["display"]
         except Exception:
             # Only the rejected staging copy created by this request, never the source.
             path.unlink(missing_ok=True)
             raise
+        if asset["display"]["kind"] == "video":
+            # Failure to enqueue must never undo a successful media import.
+            try:
+                db.submit("analyze", {"assetId": aid})
+                app.state.queue.wake.set()
+            except Exception as exc:
+                LOG.warning("Manuell analys krävs · %s", type(exc).__name__)
+        return asset["display"]
 
     @app.post("/api/assets")
     async def upload(req: Request):
@@ -333,6 +353,7 @@ def create_app(home: Path = HOME):
 
     def submit_job(data):
         kind, params = validate_job(data, db.asset_paths())
+        prepare_transfer(db, home, kind, params)
         job = db.submit(kind, params)
         app.state.queue.wake.set()
         return JSONResponse(job)

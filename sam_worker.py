@@ -32,4 +32,8 @@ def segment(root,directory):
     np.savez(directory/'masks.npz',**layers)
     stats=dict(seconds=time.monotonic()-t,peakTorchBytes=torch.cuda.max_memory_allocated(),frames=n,first=first,coverage={k:[round(float(np.mean(f>0)),4) for f in v] for k,v in layers.items()})
     (directory/'metrics.json').write_text(json.dumps(stats))
-if __name__=='__main__':segment(sys.argv[1],Path(sys.argv[2]))
+if __name__=='__main__':
+    try:
+        segment(sys.argv[1],Path(sys.argv[2]))
+    except (torch.cuda.OutOfMemoryError,MemoryError):
+        sys.exit(42)  # parent starts a fresh process for a shorter window

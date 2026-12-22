@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import requests,psutil
 from compute import environment,gpu
 from hardware import hardware
-VERSION='1.0.0'
+VERSION='1.1.0'
 INSTANCE=H/'runtime/instance.json'
 def offline():
     os.environ.update(environment())
@@ -82,6 +82,11 @@ def setup(args):
     browser(url)
     try:
         errors=runtime(args.offline)
+        try:
+            from vision_pose import ensure_models
+            ensure_models(install=not args.offline)
+        except Exception as e:
+            errors.append('Valfria modeller för ansikte och pose · '+str(e)[:200])
         while True:
             try:errors+=install(offline=args.offline);break
             except InterruptedError:
@@ -115,7 +120,8 @@ def serve():
             if srv.started:
                 try:
                     if requests.get(url+'/health',timeout=2).json()['ok']:
-                        atomic(INSTANCE,dict(pid=os.getpid(),port=port,created=psutil.Process().create_time(),version=VERSION))
+                        atomic(INSTANCE,dict(pid=os.getpid(),port=port,created=psutil.Process().create_time(),
+                                             version=VERSION,offline=os.getenv('FILMSTUDIO_OFFLINE')=='1'))
                         print('Filmverkstan är igång',url,flush=True)
                         browser(url);return
                 except requests.RequestException:pass
@@ -134,6 +140,14 @@ def main():
     os.environ['NO_PROXY']='localhost,127.0.0.1'
     if args.no_browser:os.environ['FILMSTUDIO_NO_BROWSER']='1'
     if args.offline:offline()
+    if not args.stop:
+        from studio_jobs import director_status
+        status=director_status(H)
+        print('Regi ·',status.get('cliVersion') or 'lokalt läge',
+              '· ChatGPT',status.get('chatgpt',False),'· API',status.get('api',False),flush=True)
+        info=hardware()
+        print('GPU ·',info.get('name','okänd'),'· ledigt VRAM',info.get('memory.free','?'),'MiB',
+              '· ledigt diskutrymme',info['diskFree']//1024**3,'GiB',flush=True)
     if args.doctor:
         from engines import models
         print(json.dumps(dict(system=hardware(),models=models(),version=VERSION,server=running()),ensure_ascii=False,indent=2))
@@ -145,6 +159,8 @@ def main():
         else:print('Ingen aktiv instans för denna mapp.')
         return
     if url:
+        if args.offline and not read(INSTANCE,{}).get('offline'):
+            raise RuntimeError('Studion är redan igång med nätverk. Spara arbetet och stäng med start.cmd --stop före offlinestart.')
         if args.repair or args.test:raise RuntimeError('Stäng den aktiva instansen med start.cmd --stop före underhåll.')
         print('Redan igång',url);browser(url);return
     with lock(H/'runtime/instance.lock'):

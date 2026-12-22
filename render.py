@@ -20,14 +20,18 @@ import cv2 as cv
 import numpy as np
 
 from render_audio import mix, subtitles
-from render_masks import Masks, compose, edit_mask, finish, mask_frame, number, valid_size
+from render_masks import (GUARDS, Masks, camera, compose, edit_mask, finish, mask_frame, number,
+                          protection, valid_size)
+from render_layers import BackgroundMotion, GarmentGuides, Overlays, linked_layers
 from render_media import FF, PROBE, HOME, FLAGS, Library, Ramp, Reader, launch, pipe, resize
 from render_track import track
+from render_quality import LockedLuma, QualitySummary, retain_best
 
 __all__ = ["run","mask_frame","edit_mask","compose","subtitles","FF","PROBE","nvenc_ok"]
 Progress = Callable[[float,str],None]
 NVENC = "h264_nvenc"
 SOFTWARE = "libx264"
+LOCKED_LUMA_LIMIT = 3.
 
 
 def nvenc_ok() -> bool:
@@ -72,12 +76,12 @@ def _active_masks(shot:dict) -> list:
     opts = shot.get("edit") or {}
     layers = set()
     if opts.get("backgroundId"):
-        layers.update(("person","protect"))
-    if opts.get("garmentId") or opts.get("color"):
-        layers.update(("garment","protect"))
-    if ((opts.get("effect") and opts.get("strength",.4)) or opts.get("brightness",0)
+        layers.update(("person","background",*GUARDS))
+    if opts.get("garmentId") or opts.get("color") or opts.get("garmentGuides"):
+        layers.update(("garment",*GUARDS))
+    if (opts.get("identityLock") or opts.get("overlays") or (opts.get("effect") and opts.get("strength",.4)) or opts.get("brightness",0)
             or opts.get("contrast",1)!=1 or opts.get("saturation",1)!=1):
-        layers.add("protect")
+        layers.update(GUARDS)
     if not layers:
         return []
     return [s for s in shot.get("masks",[]) if s["layer"] in layers]
@@ -85,7 +89,7 @@ def _active_masks(shot:dict) -> list:
 
 def _signature(shot:dict,library:Library) -> str:
     edit = {k:v for k,v in (shot.get("edit") or {}).items() if k not in ("volume","mute")}
-    ids = [shot.get("sourceAssetId"),edit.get("backgroundId"),edit.get("garmentId")]
+    ids = [shot.get("sourceAssetId"),edit.get("backgroundId"),edit.get("garmentId"),*linked_layers(shot)]
     digests = [library.get(i).digest if i else None for i in ids]
     return _fingerprint([digests,edit,_active_masks(shot),shot.get("camera"),
                          shot.get("seed"),shot.get("sourceIn"),shot.get("duration")])
@@ -113,54 +117,121 @@ class Scene:
         if self.edit.get("garmentId"):
             fabric = library.get(self.edit["garmentId"]).visual()
             self.fabric = stack.enter_context(Reader(fabric,self.dims,fps))
-        self.composite = bool(self.bg or self.fabric or self.edit.get("color"))
+        linked_layers(shot)
+        self.locked = self.edit.get("identityLock",False)
+        if self.locked and not any(m["layer"] in GUARDS for m in active):
+            raise ValueError("IDENTITY LOCK kräver en mask för ansikte, hår, händer, hud, förgrund eller skydd.")
+        self.overlays = Overlays(stack,self.edit.get("overlays",[]),library,self.dims,fps)
+        self.guides = None
+        if self.edit.get("garmentGuides") and self.masks:
+            anchors = stack.enter_context(Reader(src,self.dims,fps))
+            self.guides = GarmentGuides(shot,library,self.dims,fps,self.masks,
+                                       lambda i: anchors.at(self._source_index(i)))
+        self.composite = bool(self.bg or self.fabric or self.edit.get("color") or self.edit.get("garmentGuides"))
         if self.composite and not self.masks:
             raise ValueError("Lägg till en mask innan du byter miljö eller plagg.")
+        self.motion = None
+        if self.bg and self.edit.get("followCamera"):
+            self.motion = BackgroundMotion(self.source.at(self._source_index(0)),self._exclude(self.masks.at(0)))
         self.strict_max = 0
         self.changed = 0
         self.protected = 0
 
+    @staticmethod
+    def _exclude(mats):
+        subject = cv.bitwise_or(mats["person"],protection(mats))
+        if "background" in mats:
+            subject = cv.bitwise_or(subject,cv.bitwise_not(mats["background"]))
+        return subject
+
+    def _source_index(self,index:int) -> int:
+        return round((self.offset+self.ramp.source(index/self.fps))*self.fps)
+
     def frame(self,index:int):
         seconds = index/self.fps
-        source_index = round((self.offset+self.ramp.source(seconds))*self.fps)
-        original = self.source.at(source_index)
+        original = self.source.at(self._source_index(index))
         image = original
         protected = None
-        if self.masks and not self.composite:
-            protected = self.masks.layer("protect",index)
-        elif self.masks:
+        self.guard = None
+        if self.masks:
             mats = self.masks.at(index)
-            protected = mats["protect"]
+            protected = protection(mats)
             if self.composite:
                 bg = resize(self.bg.at(index),*self.dims,"cover") if self.bg else None
+                if self.motion:
+                    bg = self.motion.apply(original,self._exclude(mats),bg)
                 garment = self.fabric.at(index) if self.fabric else None
+                if self.guides:
+                    garment = self.guides.fabric(index,original,mats,garment)
                 image = compose(original,mats,self.edit,bg,garment)
-                diff = cv.absdiff(image,original)
+            if self.overlays.layers:
+                image = self.overlays.apply(image,index)
+                cv.copyTo(original,protected,image)
+            diff = cv.absdiff(image,original)
+            self.changed += cv.countNonZero(cv.cvtColor(diff,cv.COLOR_BGR2GRAY))
+            if self.locked:
+                mask = resize(camera(protected,self.shot,seconds),self.w,self.h,self.fit)
+                if not cv.countNonZero(mask):
+                    raise ValueError(f"IDENTITY LOCK saknar synligt skydd i bildruta {index}. Kontrollera mask och utsnitt.")
+                self.guard = (resize(camera(original,self.shot,seconds),self.w,self.h,self.fit),mask)
+            else:
                 self.protected += cv.countNonZero(protected)
-                self.changed += cv.countNonZero(cv.cvtColor(diff,cv.COLOR_BGR2GRAY))
-                if protected.any():
-                    self.strict_max = max(self.strict_max,int(cv.copyTo(diff,protected).max()))
+                self.strict_max = max(self.strict_max,int(cv.norm(image,original,cv.NORM_INF,protected)))
+        else:
+            image = self.overlays.apply(image,index)
         image = finish(image,self.shot,seconds,index,protected)
         return resize(image,self.w,self.h,self.fit)
 
+    def restore(self,frame:np.ndarray) -> np.ndarray:
+        """Last write before the raw BGR encoder pipe, after all timed effects."""
+        raw,mask = self.guard
+        result = frame.copy()
+        cv.copyTo(raw,mask,result)
+        difference = int(cv.norm(raw,result,cv.NORM_INF,mask))
+        if difference:
+            raise ValueError("IDENTITY LOCK kunde inte återställa alla skyddade pixlar.")
+        self.protected += cv.countNonZero(mask)
+        return result
 
-def _encode(scene,begin,end,full_length,successor,transition,work,target,codec,cues,onframe):
+
+def _caption_source(work:Path,w:int,h:int,fps:int,count:int):
+    # Render libass on a transparent surface so the last pixel write still
+    # belongs to IDENTITY LOCK. BGRA from libass is premultiplied here.
+    layer = f"color=black@0:s={w}x{h}:r={fps},format=bgra,ass=filename=captions.ass:alpha=1:shaping=complex"
+    return pipe(["-f","lavfi","-i",layer,"-frames:v",count,"-pix_fmt","bgra","-f","rawvideo","pipe:1"],cwd=work)
+
+
+def _caption_frame(stream,frame):
+    h,w = frame.shape[:2]
+    raw = stream.read(w*h*4)
+    if len(raw)!=w*h*4:
+        raise ValueError("Undertextlagret är ofullständigt.")
+    overlay = np.frombuffer(raw,np.uint8).reshape((h,w,4))
+    alpha = overlay[:,:,3].astype(np.float32)/255
+    return cv.add(overlay[:,:,:3],cv.multiply(frame,cv.cvtColor(1-alpha,cv.COLOR_GRAY2BGR),dtype=cv.CV_8U))
+
+
+def _encode(scene,begin,end,full_length,successor,transition,work,target,codec,cues,onframe,quantizer=17):
     w,h,fps = scene.w,scene.h,scene.fps
     args = ["-f","rawvideo","-pix_fmt","bgr24","-s",f"{w}x{h}","-framerate",fps,"-i","pipe:0","-an"]
     filters = ["scale=out_color_matrix=bt709","format=yuv420p"]
     if cues:
         (work/"captions.ass").write_text(subtitles(cues,"ass",w,h),encoding="utf-8")
-        filters.append("ass=filename=captions.ass:shaping=complex")
+        if not scene.locked:
+            filters.append("ass=filename=captions.ass:shaping=complex")
     args.extend(["-vf",",".join(filters),"-c:v",codec,"-g",fps*2,"-bf","0","-pix_fmt","yuv420p",
                  "-colorspace","bt709","-color_trc","bt709","-color_primaries","bt709",
                  "-video_track_timescale","90000"])
     if codec==NVENC:
-        args += ["-preset","p4","-rc","vbr","-cq","17","-b:v","0"]
+        args += ["-preset","p4","-rc","vbr","-cq",quantizer,"-b:v","0"]
     else:
-        args += ["-preset","veryfast","-crf","17","-threads","6"]
+        args += ["-preset","veryfast","-crf",quantizer,"-threads","6"]
     args.append(target)
+    luma = LockedLuma(w,h) if scene.locked else None
     fade = min(round(number(scene.edit.get("fade",0),0,14400,"toning")*fps),full_length//2)
-    with pipe(args,writing=True,cwd=work) as output:
+    with ExitStack() as stack:
+        output = stack.enter_context(pipe(args,writing=True,cwd=work))
+        text = stack.enter_context(_caption_source(work,w,h,fps,end-begin)) if cues and scene.locked else None
         for index in range(begin,end):
             frame = scene.frame(index)
             if fade:
@@ -170,9 +241,15 @@ def _encode(scene,begin,end,full_length,successor,transition,work,target,codec,c
             if successor is not None and index>=full_length-transition:
                 weight = (1+index-full_length+transition)/(1+transition)
                 frame = cv.addWeighted(frame,1-weight,successor,weight,0)
+            if text is not None:
+                frame = _caption_frame(text,frame)
+            if scene.locked:
+                frame = scene.restore(frame)
+                luma.observe(frame,scene.guard[1])
             output.write(np.ascontiguousarray(frame).data)
             if index%5==0 or index==end-1:
                 onframe(index+1)
+    return luma.scores(target) if luma else []
 
 
 def _reserve(directory:Path,extra=0):
@@ -205,6 +282,7 @@ def _cached(path:Path) -> dict|None:
 def _segments(timeline,library,dims,fps,fit,captions,work,cache,encoder,progress):
     total = sum(row[2] for row in timeline)
     files = []
+    quality = QualitySummary()
     reused,changed,protected,max_delta = 0,0,0,0
     version = _fingerprint([hashlib.sha256(f.read_bytes()).hexdigest()
                             for f in sorted(Path(__file__).parent.glob("render*.py"))]+[FF.stat().st_mtime_ns])
@@ -235,6 +313,7 @@ def _segments(timeline,library,dims,fps,fit,captions,work,cache,encoder,progress
                     changed += stored["changed"]
                     protected += stored["protected"]
                     max_delta = max(max_delta,stored["delta"])
+                    quality.add(stored.get("quality"),offset+begin,True)
                     reused += 1
                     step(end)
                     continue
@@ -246,18 +325,37 @@ def _segments(timeline,library,dims,fps,fit,captions,work,cache,encoder,progress
                     with ExitStack() as nxt:
                         successor = Scene(nxt,timeline[i+1][0],library,*dims,fps,fit).frame(0)
                 stage = work/"segment.mp4"
-                scene.changed = scene.protected = scene.strict_max = 0
-                _encode(scene,begin,end,length,successor,transition,work,stage,encoder,cues,step)
+                first_counts = None
+                def attempt(target,quantizer):
+                    nonlocal first_counts
+                    scene.changed = scene.protected = scene.strict_max = 0
+                    if quantizer<17:
+                        progress(.04+.83*(offset+end)/total,
+                                 f"Finare kodning av bild {offset+begin+1}–{offset+end}")
+                    scores = _encode(scene,begin,end,length,successor,transition,work,target,encoder,
+                                     cues,step if quantizer==17 else lambda _:None,quantizer)
+                    if first_counts is None:
+                        first_counts = scene.changed,scene.protected,scene.strict_max
+                    return scores
+                stats = None
+                if scene.locked:
+                    stats = retain_best(stage,LOCKED_LUMA_LIMIT,attempt)
+                    quality.add(stats,offset+begin,False)
+                    if stats["retryFailed"]:
+                        scene.changed,scene.protected,scene.strict_max = first_counts
+                else:
+                    attempt(stage,17)
                 marker = stage.with_suffix(".json")
                 marker.write_text(json.dumps(dict(sha256=_digest(stage),changed=scene.changed,
-                                  protected=scene.protected,delta=scene.strict_max)),encoding="ascii")
+                                  protected=scene.protected,delta=scene.strict_max,quality=stats)),encoding="ascii")
                 stage.replace(path)
                 marker.replace(path.with_suffix(".json"))
                 changed += scene.changed
                 protected += scene.protected
                 max_delta = max(max_delta,scene.strict_max)
     return files,dict(reusedSegments=reused,segments=len(files),changedPixels=changed,
-                      protectedPixels=protected,maxProtectedDifference=max_delta if protected else None)
+                      protectedPixels=protected,maxProtectedDifference=max_delta if protected else None,
+                      **quality.metrics())
 
 
 def _render(kind,params,library,out,progress):

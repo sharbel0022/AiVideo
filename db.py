@@ -158,6 +158,11 @@ class StudioDB:
 
     def recover(self):
         with self.connect(True) as con:
+            # A terminated process may have transmitted its payload already.
+            con.execute("""UPDATE jobs SET status='cancelled', cancel=1,
+                       message='Granska överföringen igen. Ingen automatisk omstart.'
+                       WHERE status IN ('queued','running') AND
+                       (kind='codex_image' OR (kind='direct' AND json_extract(params,'$.provider')!='offline'))""")
             con.execute("UPDATE jobs SET status='cancelled', message='Avbrutet' WHERE status='running' AND cancel=1")
             con.execute("UPDATE jobs SET status='queued', message='Återupptas efter omstart' WHERE status='running'")
 
@@ -255,11 +260,14 @@ class StudioDB:
 
     def change(self, jid, action):
         with self.connect(True) as con:
-            row = con.execute("SELECT status,priority FROM jobs WHERE id=?", (jid,)).fetchone()
+            row = con.execute("SELECT status,priority,kind,params FROM jobs WHERE id=?", (jid,)).fetchone()
             if not row:
                 raise KeyError("Jobbet saknas.")
             status = row["status"]
             if action == "resume" and status in ("cancelled","failed"):
+                if row["kind"] == "codex_image" or (row["kind"] == "direct" and
+                        json.loads(row["params"])["provider"] != "offline"):
+                    raise ValueError("Kontrollera utfallet och godkänn ett nytt jobb i AI-regi.")
                 con.execute("UPDATE jobs SET status='queued',cancel=0,message='Återupptas' WHERE id=?", (jid,))
             elif action == "cancel" and status in ("queued","running"):
                 if status == "queued":

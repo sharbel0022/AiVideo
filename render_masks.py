@@ -10,7 +10,18 @@ from functools import lru_cache
 import cv2 as cv
 import numpy as np
 
-LAYERS = ("person", "garment", "protect")
+BASE_LAYERS = ("person", "garment", "protect")
+GUARDS = ("protect", "face", "hair", "hands", "skin", "foreground_objects")
+LAYERS = ("person", "garment", *GUARDS, "background")
+
+
+def protection(masks: dict[str, np.ndarray]) -> np.ndarray:
+    """Combine manual guards without modifying their individual editable masks."""
+    result = masks["protect"].copy()
+    for layer in GUARDS[1:]:
+        if layer in masks:
+            cv.bitwise_or(result, masks[layer], dst=result)
+    return result
 ERASERS = ("erase", "negative")
 TOOLS = (*ERASERS, "brush", "box", "positive", "polygon")
 
@@ -122,7 +133,9 @@ class Masks:
         return cv.compare(signed,0,cv.CMP_GT)
 
     def at(self, frame: int) -> dict[str,np.ndarray]:
-        return {key:self.layer(key,frame) for key in LAYERS}
+        # Preserve the legacy three-key API and avoid allocating inactive layers.
+        return {key:self.layer(key,frame) for key in LAYERS
+                if key in BASE_LAYERS or self.frames[key]}
 
 
 def mask_frame(shot: dict, frame: int, width: int, height: int) -> dict[str,np.ndarray]:
@@ -141,6 +154,29 @@ def _soften(alpha,px):
     return cv.GaussianBlur(alpha,(0,0),px/2)
 
 
+def _edge_matte(image:np.ndarray, hard:np.ndarray, soft:np.ndarray, softness:float) -> np.ndarray:
+    """Refine the trimap band with a local linear luma guide, in source space."""
+    if softness <= 0 or min(hard.shape)<3:
+        return soft
+    radius = min(16,max(2,round(softness)))
+    size = 2*radius+1
+    def mean(a):
+        return cv.blur(a,(size,size))
+    guide = cv.cvtColor(image,cv.COLOR_BGR2GRAY).astype(np.float32)/255
+    target = hard.astype(np.float32)/255
+    light = mean(guide)
+    coverage = mean(target)
+    variance = mean(guide*guide)-light*light
+    covariance = mean(guide*target)-light*coverage
+    slope = covariance/(variance+.0025)
+    guided = mean(slope)*guide+mean(coverage-slope*light)
+    # Low-contrast bands retain the original feather. Never modify regions
+    # outside the trimap even if the image has strong interior textures.
+    weight = np.clip(variance*35,0,.8)
+    weight[(soft<=0)|(soft>=1)] = 0
+    return np.clip(soft+weight*(guided-soft),0,1)
+
+
 def garment_mask(masks: dict, edit: dict) -> np.ndarray:
     g = masks["garment"].copy()
     margin = round(number(edit.get("margin",0),-500,500,"marginal"))
@@ -148,7 +184,7 @@ def garment_mask(masks: dict, edit: dict) -> np.ndarray:
         size = 2*abs(margin)+1
         g = (cv.dilate if margin>0 else cv.erode)(g,np.ones((size,size),np.uint8))
     alpha = _soften(g,number(edit.get("feather",0),0,250,"mjukhet"))
-    alpha[masks["protect"]>0] = 0
+    alpha[protection(masks)>0] = 0
     return alpha
 
 
@@ -176,10 +212,16 @@ def compose(source: np.ndarray, masks: dict[str,np.ndarray], edit:dict,
     dst = source.copy()
     if background is not None:
         person = masks["person"]
-        if not person.any():
-            raise ValueError("Markera personen före miljöbytet.")
+        if "background" in masks:
+            # Positive background strokes limit the replacement to that region.
+            # Manually marked foreground always wins at overlaps.
+            person = cv.max(person, cv.bitwise_not(masks["background"]))
+        elif not person.any():
+            raise ValueError("Markera personen eller bakgrunden före miljöbytet.")
         softness = number(edit.get("feather",2),0,250,"mjukhet")
         alpha = _soften(person,softness).astype(np.float32)/255
+        if edit.get("identityLock"):
+            alpha = _edge_matte(source,person,alpha,softness)
         foreground = source
         bg = _soften(background,number(edit.get("blur",0),0,250,"oskärpa"))
         if edit.get("match"):
@@ -204,7 +246,7 @@ def compose(source: np.ndarray, masks: dict[str,np.ndarray], edit:dict,
         allowed = garment_mask(masks,edit)
         fabric = garment if garment is not None else _dye(source,edit["color"])
         dst = _mix(dst,fabric,allowed.astype(np.float32)/255)
-    cv.copyTo(source,masks["protect"],dst)
+    cv.copyTo(source,protection(masks),dst)
     return dst
 
 
@@ -250,6 +292,13 @@ def finish(image:np.ndarray,shot:dict,time:float,index:int,protect:np.ndarray|No
         frame = cv.add(frame,cv.cvtColor(rain,cv.COLOR_GRAY2BGR))
     if protect is not None and frame is not image:
         cv.copyTo(image,protect,frame)
+    return camera(frame,shot,time)
+
+
+def camera(frame:np.ndarray, shot:dict, time:float) -> np.ndarray:
+    """Use exactly the same geometry for the output and the protected original."""
+    h,w = frame.shape[:2]
+    edit = shot.get("edit") or {}
     u = min(1,time/shot["duration"])
     choice = shot.get("camera","")
     keys = sorted(edit.get("keyframes") or [],key=lambda k:k["time"])

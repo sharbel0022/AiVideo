@@ -39,7 +39,18 @@ OUTPUT = parameters({"project": OBJECT, "width": SIZE, "height": SIZE,
                     ["project", "width", "height", "fit", "burn"])
 TRACK = parameters({"shot": OBJECT, "fps": FPS, "from": FRAME, "to": FRAME})
 GENERATE = parameters({"prompt": TEXT, "seed": SEED, "assetId": OPTIONAL_ID}, ["prompt", "seed"])
+RANGE_FIELDS = {"assetId": ID, "sourceIn": {"type": "number", "minimum": 0, "maximum": STUDIO_SECONDS},
+                "seconds": SECONDS}
 JOBS = {
+    "analyze": parameters(RANGE_FIELDS, ["assetId"]),
+    "inspect": parameters({**RANGE_FIELDS, "referenceId": ID}, ["assetId", "referenceId"]),
+    "direct": parameters({"provider": {"enum": ["offline", "codex", "api"]}, "prompt": TEXT,
+                          "projectId": ID, "assetId": ID, "analysisId": ID,
+                          "approved": {"type": "boolean"}, "review": {"type": "boolean"},
+                          "maxUsd": {"type": "number", "minimum": 0, "maximum": 1000000}},
+                         ["provider", "prompt", "projectId", "approved"]),
+    "codex_image": parameters({"approved": {"const": True}, "selfTest": {"type": "boolean"},
+                               "prompt": TEXT}, ["approved"]),
     "export": OUTPUT, "preview": OUTPUT, "track": TRACK, "sam": TRACK,
     "story": parameters({"text": TEXT, "language": SCHEMA["properties"]["language"],
                          "duration": SECONDS, "project": OBJECT, "shotId": OPTIONAL_ID},
@@ -124,6 +135,15 @@ def validate_job(data, assets):
     if set(data) != {"kind", "params"} or not isinstance(kind, str) or kind not in JOBS:
         raise ValueError("Välj en stödd jobbtyp och ange dess parametrar.")
     check_schema(JOBS[kind], params)
+    if kind == "direct":
+        if ("assetId" in params) != ("analysisId" in params):
+            raise ValueError("Granska en färdig kontaktkarta för valt klipp först.")
+        if params["provider"] != "offline" and params["approved"] is not True:
+            raise ValueError("Godkänn den här överföringen först.")
+        if params["provider"] == "api" and not params.get("maxUsd"):
+            raise ValueError("Ange en kostnadsgräns för körningen.")
+    if kind == "codex_image" and bool(params.get("selfTest")) == bool(params.get("prompt")):
+        raise ValueError("Välj antingen bildprov eller en egen beskrivning.")
     refs = set()
     if "project" in params:
         p = params["project"] = project_data(params["project"])

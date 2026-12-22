@@ -47,7 +47,11 @@ class TestIntro(unittest.TestCase):
             keys = json.loads((cwd / "schema.json").read_text())["required"]
             (cwd / "result.json").write_text(json.dumps({k: 2 if k == "hero" else "test" for k in keys}))
         with patch.dict("os.environ", {}, clear=True), patch("intro.shutil.which", return_value="codex"), patch("intro.run", fake_codex):
-            plan(self.job)
+            with patch("intro.sp.run") as auth:
+                auth.return_value.returncode = 0
+                auth.return_value.stdout = b"Logged in using ChatGPT\n"
+                plan(self.job)
+                auth.assert_called_once()
         from jsonschema import Draft202012Validator
         schema = json.loads((Path(__file__).resolve().parents[1] / "project.schema.json").read_text(encoding="utf-8-sig"))
         project = json.loads((self.job / "filmverkstan.json").read_text(encoding="utf-8"))
@@ -60,10 +64,11 @@ class TestIntro(unittest.TestCase):
             self.assertFalse(request["store"])
             self.assertEqual(request["max_tool_calls"], 1)
             self.assertEqual(request["tools"][0]["action"], "edit")
+            self.assertEqual(request["tools"][0]["model"], "gpt-image-2.5-sunburst")
             data = base64.b64encode(b"\x89PNG\r\n\x1a\nmock").decode()
             return io.BytesIO(json.dumps({"output":[{"type":"image_generation_call",
                                                     "result":data}]}).encode())
-        with patch.dict("os.environ", OPENAI_API_KEY="mock"), patch("urllib.request.urlopen", mock_http):
+        with patch.dict("os.environ", OPENAI_API_KEY="mock", FILMSTUDIO_OFFLINE="0"), patch("urllib.request.urlopen", mock_http):
             concept(self.job)
             self.assertTrue((self.job / "concept.png").is_file())
             with self.assertRaises(ValueError):

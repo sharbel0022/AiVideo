@@ -22,6 +22,9 @@ def perform(home, job_id):
     if out.resolve() != out:
         raise ValueError("Felaktig målmapp.")
     kind = job["kind"]
+    if kind in {"direct", "codex_image", "analyze", "inspect"}:
+        from studio_jobs import process
+        return process(db, home, job, out)
     if kind in {"preview", "export", "track"}:
         from render import run
     else:

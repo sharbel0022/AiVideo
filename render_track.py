@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import math
+from collections import defaultdict
 import cv2 as cv
 import numpy as np
 
-from render_masks import Masks, LAYERS, number
+from render_masks import ERASERS, Masks, number, paint
 from render_media import Library, Reader, Ramp
 
 
@@ -39,12 +40,16 @@ def track(params:dict, library:Library, progress):
     last = int(number(params["to"],0,stop,"slutbild"))
     media = library.get(shot.get("sourceAssetId")).visual()
     w,h = media.scaled(720,540,"contain")
-    masks = Masks(shot,w,h).at(first)
+    indexed = Masks(shot,w,h)
+    masks = indexed.at(first)
     if not any(img.any() for img in masks.values()):
         raise ValueError("Markera ett område på startbilden innan du spårar.")
     original = shot.get("masks") or []
+    corrections = defaultdict(lambda: defaultdict(list))
+    for cmd in original:
+        corrections[cmd["frame"]][cmd["layer"]].append(cmd)
     commands = []
-    for layer in LAYERS:
+    for layer in masks:
         selected = [cmd for cmd in original if cmd["frame"]==first and cmd["layer"]==layer]
         if selected and any(cmd["type"] not in ("erase","negative") for cmd in selected):
             commands.extend(selected)
@@ -85,8 +90,18 @@ def track(params:dict, library:Library, progress):
                     xy = np.array(cmd["points"])*[w,h]
                     warped = (xy@matrix[:,:2].T+matrix[:,2])/[w,h]
                     moved.append(dict(cmd,frame=index,points=np.clip(warped,0.,1.).round(6).tolist()))
+                # Existing positive keyframes reset tracking for that layer.
+                # A negative-only correction cuts out the moving shape.
+                for layer, edits in corrections.get(index,{}).items():
+                    if any(e["type"] not in ERASERS for e in edits):
+                        moved = [m for m in moved if m["layer"]!=layer]
+                        masks[layer] = indexed.layer(layer,index)
+                    else:
+                        for tool,points,radius in indexed.data[layer][index]:
+                            paint(masks[layer], tool, points, radius)
+                    moved.extend(edits)
                 commands = moved
-            if (i%interval)==0 or i==steps:
+            if (i%interval)==0 or i==steps or index in corrections:
                 result.extend(commands)
             prior = gray
             if i%4==0 or i==steps:

@@ -1,7 +1,7 @@
 from compute import *
 from render_media import Library,Reader,Ramp
 import cv2,numpy as np
-from render_masks import mask_frame
+from render_masks import mask_frame, LAYERS
 
 def sample(shot,fps,a,b,assets):
     media=Library(assets).get(shot['sourceAssetId'])
@@ -16,7 +16,7 @@ def _track(shot,fps,a,b,assets,progress):
     n,h,w,_=frames.shape
     np.save(root/'frames.npy',frames)
     inputs={}
-    for layer in ('person','garment','protect'):
+    for layer in LAYERS:
         keys=sorted(set(x['frame'] for x in shot['masks'] if x['layer']==layer and a<=x['frame']<=b))
         for key in keys:
             marks=[x for x in shot['masks'] if x['layer']==layer and x['frame']==key]
@@ -42,6 +42,7 @@ def _track(shot,fps,a,b,assets,progress):
     progress(.12,'SAM 2.1 spårar framåt och bakåt')
     with (H/'logs/sam.log').open('wb') as log:
         proc=subprocess.run([gpu(),'-B',BASE/'sam_worker.py',H/'models/sam',root],env=environment(),stdout=log,stderr=subprocess.STDOUT,timeout=600,creationflags=0x08000000)
+    if proc.returncode==42:raise MemoryError('SAM 2.1 fick slut på minne.')
     if proc.returncode:raise RuntimeError('Spårningen misslyckades. Se logs/sam.log.')
     masks=[]
     risk=[]
@@ -60,24 +61,56 @@ def _track(shot,fps,a,b,assets,progress):
     if not masks:raise ValueError('Ingen mask hittades. Lägg till en ruta eller fler positiva punkter.')
     return dict(masks=masks,riskFrames=sorted(set(risk)),metrics=read(root/'metrics.json',{}))
 def track(p,assets,progress):
+    """Propagate from a real correction key. Retry only failed CUDA windows."""
     shot=p['shot']
     a,b=sorted([p['from'],p['to']])
-    if b-a<=32:return _track(shot,p['fps'],a,b,assets,progress)
-    seed=next((x['frame'] for x in shot.get('masks',[]) if a<=x['frame']<=b and x['type'] not in ['negative','erase']),None)
-    if seed is None:raise ValueError('Markera objektet inom spårningsområdet.')
+    window=32
+    retries=0
+    if b-a<=window:
+        try:
+            result=_track(shot,p['fps'],a,b,assets,progress)
+            result['metrics']['memoryRetries']=0
+            return result
+        except MemoryError:
+            if b-a<=8:
+                raise
+            retries=1
+            window=16 if b-a>16 else 8
+            progress(.01,f'SAM startar om med högst {window+1} bilder.')
+    seed=next((x['frame'] for x in shot.get('masks',[]) if a<=x['frame']<=b
+               and x['type'] not in ['negative','erase']),None)
+    if seed is None:
+        raise ValueError('Markera objektet inom spårningsområdet.')
     merged=[];risk=set();measures=[]
+    done=0
     for direction,end in [(1,b),(-1,a)]:
         k=seed
         while k!=end:
-            j=k+direction*min(32,abs(end-k))
+            j=k+direction*min(window,abs(end-k))
             x,y=sorted((k,j))
             initial=[s for s in shot['masks'] if x<=s['frame']<=y]
-            initial.extend(s for s in merged if s['frame']==k and not any(m['layer']==s['layer'] and m['frame']==k for m in initial))
-            r=_track(dict(shot,masks=initial),p['fps'],x,y,assets,lambda v,msg:progress((abs(seed-k)+v*abs(k-j))/(b-a),msg))
-            merged.extend(m for m in r['masks'] if m['frame']!=k or not merged)
+            manual={s['layer'] for s in initial if s['frame']==k}
+            initial.extend(s for s in merged if s['frame']==k and s['layer'] not in manual)
+            if not initial:
+                raise ValueError(f'Spårningen tappade objektet. Lägg till en markering vid ruta {k}.')
+            try:
+                r=_track(dict(shot,masks=initial),p['fps'],x,y,assets,
+                         lambda v,msg:progress((done+v*abs(k-j))/(b-a),msg))
+            except MemoryError:
+                if y-x<=8:
+                    raise
+                retries+=1
+                window=16 if y-x>16 else 8
+                progress(done/(b-a),f'SAM försöker igen med högst {window+1} bilder.')
+                continue
+            existing={(s['layer'],s['frame']) for s in merged if s['frame']==k}
+            merged.extend(m for m in r['masks'] if (m['layer'],m['frame']) not in existing)
             risk.update(r['riskFrames']);measures.append(r['metrics'])
+            done+=abs(k-j)
             k=j
-    return dict(masks=merged,riskFrames=sorted(risk),metrics=dict(windows=measures))
+    return dict(masks=merged,riskFrames=sorted(risk),metrics=dict(windows=measures,memoryRetries=retries))
+
+
 if __name__=='__main__':
     m=Meter()
     shot=dict(sourceAssetId='test',sourceIn=4,duration=2,masks=[dict(type='box',points=[[.16,.04],[.70,.99]],frame=8,layer='person',radius=.01),dict(type='positive',points=[[.36,.78]],frame=8,layer='garment',radius=.01),dict(type='negative',points=[[.4,.32]],frame=8,layer='garment',radius=.01)])
